@@ -86,11 +86,22 @@ class MainFrame(tk.Toplevel):
             font=HEADING_FONT, bg=PRIMARY_COLOR, fg=TEXT_ON_PRIMARY,
         ).pack(side=tk.LEFT, padx=10)
 
+        # Global Printer & Hardware Settings Button
+        tk.Button(
+            topbar,
+            text="⚙️ Printer Settings",
+            font=("Segoe UI", 9, "bold"),
+            bg="#004D40", fg="white",
+            activebackground="#00695C", activeforeground="white",
+            relief=tk.FLAT, cursor="hand2", padx=10, pady=4,
+            command=self._open_printer_settings,
+        ).pack(side=tk.RIGHT, padx=10)
+
         tk.Label(
             topbar,
             text=f"👤 {self.current_user.full_name}  [{self.current_user.role}]",
             font=SMALL_FONT, bg=PRIMARY_COLOR, fg="#E0F2F1",
-        ).pack(side=tk.RIGHT, padx=12)
+        ).pack(side=tk.RIGHT, padx=6)
 
         # Body row (sidebar + content)
         body = tk.Frame(self, bg=APP_BACKGROUND)
@@ -240,6 +251,10 @@ class MainFrame(tk.Toplevel):
         return None
 
     # ── Actions ────────────────────────────────────────────────────────────
+    def _open_printer_settings(self) -> None:
+        from ..utils.printer_manager import open_printer_settings_dialog
+        open_printer_settings_dialog(self)
+
     def _logout(self) -> None:
         if messagebox.askyesno("Logout", "Are you sure you want to logout?", parent=self):
             self.destroy()

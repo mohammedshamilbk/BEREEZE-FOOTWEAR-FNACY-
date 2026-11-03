@@ -170,6 +170,44 @@ class DigitalPayment(PaymentMethod):
 
 
 # ─────────────────────────────────────────────────────────────
+# Split / Dual Payment Method
+# ─────────────────────────────────────────────────────────────
+class SplitPayment(PaymentMethod):
+    """Handles dual payment methods like Cash + UPI/GPay or Cash + Card."""
+    def __init__(self, cash_amount: float = 0.0, other_amount: float = 0.0,
+                 other_method: str = "UPI", amount_due: float = 0.0) -> None:
+        super().__init__()
+        self.cash_amount = cash_amount
+        self.other_amount = other_amount
+        self.other_method = other_method
+        self.amount_due = amount_due
+        self.total_paid = cash_amount + other_amount
+        self.change_amount = max(0.0, self.total_paid - amount_due)
+        self._transaction_id = f"SPLIT-{uuid.uuid4().hex[:8].upper()}"
+
+    def process_payment(self, amount: float) -> bool:
+        if self.total_paid >= amount:
+            self.change_amount = self.total_paid - amount
+            self.status = "SUCCESS"
+            self.transaction_reference = self._transaction_id
+            logger.info("Split payment processed: Cash ₹%.2f + %s ₹%.2f (Change: ₹%.2f)",
+                        self.cash_amount, self.other_method, self.other_amount, self.change_amount)
+            return True
+        self.status = "FAILED"
+        logger.warning("Insufficient split payment: tendered ₹%.2f, due ₹%.2f", self.total_paid, amount)
+        return False
+
+    def validate_payment(self) -> bool:
+        return self.total_paid >= self.amount_due
+
+    def get_transaction_id(self) -> str:
+        return self._transaction_id
+
+    def get_payment_method_name(self) -> str:
+        return f"SPLIT (Cash: ₹{self.cash_amount:,.2f} + {self.other_method}: ₹{self.other_amount:,.2f})"
+
+
+# ─────────────────────────────────────────────────────────────
 # Payment Processor  (PaymentProcessor.java → Python)
 # ─────────────────────────────────────────────────────────────
 class PaymentProcessor:
@@ -181,12 +219,23 @@ class PaymentProcessor:
         Factory method to build the right PaymentMethod.
 
         Args:
-            method_name: 'CASH' | 'CARD' | 'CHEQUE' | 'DIGITAL' | 'UPI' | 'ONLINE'
+            method_name: 'CASH' | 'CARD' | 'CHEQUE' | 'DIGITAL' | 'UPI' | 'ONLINE' | 'SPLIT'
             *args / **kwargs: Method-specific parameters forwarded to the constructor.
         """
         name = method_name.upper()
         amt_tendered = args[0] if len(args) > 0 else kwargs.get("amount_tendered", 0.0)
         amt_due = args[1] if len(args) > 1 else kwargs.get("amount_due", 0.0)
+
+        if "SPLIT" in name:
+            cash = kwargs.get("cash_amount", 0.0)
+            other = kwargs.get("other_amount", 0.0)
+            other_mode = kwargs.get("other_method", "UPI")
+            return SplitPayment(
+                cash_amount=cash,
+                other_amount=other,
+                other_method=other_mode,
+                amount_due=amt_due,
+            )
 
         if name == "CASH":
             return CashPayment(

@@ -10,10 +10,10 @@ from tkinter import messagebox, ttk
 
 from ...database import dao
 from ...database.models import ItemMaster, User
-from ..constants import APP_BACKGROUND, DARK_COLOR, HEADING_FONT, NORMAL_FONT, PRIMARY_COLOR
+from ..constants import APP_BACKGROUND, DARK_COLOR, HEADING_FONT, NORMAL_FONT
 from ..widgets import (
-    create_button, create_danger_button, create_entry, create_label,
-    create_success_button, create_table,
+    center_window, create_button, create_danger_button, create_entry,
+    create_label, create_success_button, create_table,
 )
 
 
@@ -44,8 +44,7 @@ class InventoryFrame(tk.Frame):
         create_label(srch, "Search:").pack(side=tk.LEFT)
         self._search_var = tk.StringVar()
         self._search_var.trace_add("write", lambda *_: self._filter())
-        create_entry(srch, width=30).pack(side=tk.LEFT, padx=6)
-        srch.children[list(srch.children)[-1]].config(textvariable=self._search_var)
+        create_entry(srch, width=30, textvariable=self._search_var).pack(side=tk.LEFT, padx=6)
 
         # ── Table ─────────────────────────────────────────────────────────
         tbl_wrap = tk.Frame(self, bg=APP_BACKGROUND)
@@ -89,21 +88,22 @@ class InventoryFrame(tk.Frame):
         win.title("🏷️ BEREEZE FOOTWEAR - Barcode Point & Print Program")
         win.geometry("1080x760")
         win.configure(bg=APP_BACKGROUND)
-        try:
-            win.tk.eval(f"tk::PlaceWindow {win._w} center")
-        except Exception:
-            pass
+        center_window(win, 1080, 760)
 
         frame = BarcodePrintFrame(win, self.user, on_exit=win.destroy)
         frame.pack(fill=tk.BOTH, expand=True)
 
         sel = self._tree.selection()
         if sel:
-            idx = self._tree.index(sel[0])
-            if hasattr(self, "_filtered_items") and 0 <= idx < len(self._filtered_items):
-                item = self._filtered_items[idx]
-                frame.entry_barcode.insert(0, item.barcode or item.item_code)
-                frame._search_barcode_action()
+            try:
+                item_id = int(sel[0])
+                item = next((i for i in self._items if i.item_id == item_id), None)
+                if item:
+                    frame.entry_barcode.delete(0, tk.END)
+                    frame.entry_barcode.insert(0, item.barcode or item.item_code)
+                    frame._search_barcode_action()
+            except Exception:
+                pass
 
     # ── Data helpers ───────────────────────────────────────────────────────
     def _load_items(self) -> None:
@@ -125,8 +125,8 @@ class InventoryFrame(tk.Frame):
         q = self._search_var.get().lower()
         filtered = [
             i for i in self._items
-            if q in i.item_code.lower() or q in i.item_name.lower()
-            or q in i.category.lower() or q in i.manufacturer.lower()
+            if q in (i.item_code or "").lower() or q in (i.item_name or "").lower()
+            or q in (i.category or "").lower() or q in (i.manufacturer or "").lower()
         ]
         self._populate(filtered)
 
@@ -227,7 +227,7 @@ class ItemDialog(tk.Toplevel):
         if item:
             self._populate(item)
         self.grab_set()
-        self.transient(parent)
+        self.transient(parent.winfo_toplevel())
 
     def _build(self) -> None:
         form = tk.Frame(self, bg=APP_BACKGROUND)
@@ -266,7 +266,7 @@ class ItemDialog(tk.Toplevel):
             messagebox.showerror("Validation", "Item Code and Name are required.", parent=self)
             return
         if self._item:
-            data["item_id"] = self._item.item_id
+            data["item_id"] = str(self._item.item_id)
         if self._on_save:
             self._on_save(data)
         self.destroy()

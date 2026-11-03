@@ -269,6 +269,7 @@ class BarcodePrintFrame(tk.Frame):
                 command=cmd
             )
 
+        make_tb_btn("⚙️ Settings", self._open_printer_settings_action, "#0D9488").pack(side=tk.LEFT, padx=4)
         make_tb_btn("Tools ▾", lambda: self.menu_tools.post(self.winfo_pointerx(), self.winfo_pointery())).pack(side=tk.LEFT, padx=4)
         make_tb_btn("💾 Save", self._save_settings_action, "#0284C7").pack(side=tk.LEFT, padx=4)
         make_tb_btn("👁️ View", self._preview_action, "#0EA5E9").pack(side=tk.LEFT, padx=4)
@@ -324,11 +325,15 @@ class BarcodePrintFrame(tk.Frame):
     def _refresh_printers(self) -> None:
         """Dynamically fetch connected optical/system printers asynchronously without UI lag."""
         import threading
+        from pos_billing.utils.printer_manager import load_printer_settings
+
+        pr_cfg = load_printer_settings()
+        def_barcode_pr = pr_cfg.get("barcode_printer")
+        saved = self.settings.get("selected_printer") or def_barcode_pr
 
         # Set fast cached printers immediately
         printers = get_available_printers()
         self.combo_printers["values"] = printers
-        saved = self.settings.get("selected_printer")
         if saved and saved in printers:
             self.combo_printers.set(saved)
         elif printers:
@@ -345,6 +350,10 @@ class BarcodePrintFrame(tk.Frame):
             self.after(0, _update_ui)
 
         threading.Thread(target=_bg_fetch, daemon=True).start()
+
+    def _open_printer_settings_action(self) -> None:
+        from pos_billing.utils.printer_manager import open_printer_settings_dialog
+        open_printer_settings_dialog(self, on_save_callback=self._refresh_printers)
 
     # ── 3. User Action Inputs (Enter Barcode / Load Invoice) ───────────────
     def _build_action_inputs(self) -> None:
@@ -725,6 +734,11 @@ class BarcodePrintFrame(tk.Frame):
         self.settings["selected_printer"] = self.combo_printers.get()
         self.settings["barcode_scheme"] = self.combo_scheme.get()
         self.settings["layout_type"] = self.combo_layout.get()
+
+        from pos_billing.utils.printer_manager import load_printer_settings, save_printer_settings
+        pr_cfg = load_printer_settings()
+        pr_cfg["barcode_printer"] = self.settings["selected_printer"]
+        save_printer_settings(pr_cfg)
         
         if save_barcode_settings(self.settings):
             messagebox.showinfo("Configuration Saved", f"Successfully saved Barcode & Printer settings:\n\n• Printer: {self.settings['selected_printer']}\n• Scheme: {self.settings['barcode_scheme']}\n• Layout: {self.settings['layout_type']}", parent=self)

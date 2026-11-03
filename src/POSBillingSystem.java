@@ -37,13 +37,13 @@ public class POSBillingSystem {
         cust1.setCity("Delhi");
         cust1.setPincode("110001");
         cust1.setCreditLimit(50000);
-        customers.add(cust1);
+        addCustomer(cust1);
 
         Customer cust2 = new Customer("CUST002", "Priya Singh", "9876543211", "priya@email.com");
         cust2.setAddress("456 Oak Ave");
         cust2.setCity("Mumbai");
         cust2.setPincode("400001");
-        customers.add(cust2);
+        addCustomer(cust2);
 
         // Add sample items
         addItemMaster(new ItemMaster("SHOE001", "Running Shoes", "Sports", "Nike",
@@ -82,6 +82,9 @@ public class POSBillingSystem {
 
     public void addItemMaster(ItemMaster item) {
         item.setItemId(itemCounter++);
+        if (item.getStockQuantity() <= 0) {
+            item.setStockQuantity(25);
+        }
         itemMasters.add(item);
         System.out.println("Item added: " + item.getItemName());
     }

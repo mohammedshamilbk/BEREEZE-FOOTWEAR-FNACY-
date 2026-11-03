@@ -53,6 +53,12 @@ class TestCloudAPI(unittest.TestCase):
         self.assertIn("data:image/png;base64,", res["qr_code"])
         self.assertEqual(res["amount"], 4999.0)
 
+    def test_excel_export_router(self):
+        from pos_billing.backend.routers.reports_router import export_excel_report
+        resp = export_excel_report(current_user=self.test_user)
+        self.assertEqual(resp.status_code, 200)
+        self.assertGreater(len(resp.body), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

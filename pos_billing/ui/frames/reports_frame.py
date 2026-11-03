@@ -10,19 +10,18 @@ import logging
 import tkinter as tk
 from datetime import datetime, timedelta
 from tkinter import filedialog, messagebox, ttk
-from typing import Dict, List, Any
+from typing import Any, Dict, List, Optional
 
 from ...database import dao
 from ...database.models import User, Bill
 from ...utils import excel_exporter
 from ..constants import (
     APP_BACKGROUND, BORDER_COLOR, DARK_COLOR, HEADING_FONT,
-    NORMAL_FONT, PRIMARY_COLOR, SECONDARY_COLOR, SMALL_FONT,
-    SUCCESS_COLOR, WARNING_COLOR, DANGER_COLOR
+    NORMAL_FONT, PRIMARY_COLOR, SMALL_FONT,
 )
 from ..widgets import (
     create_button, create_label, create_table,
-    create_success_button, create_danger_button, create_secondary_button
+    create_success_button, create_secondary_button
 )
 
 logger = logging.getLogger(__name__)
@@ -208,7 +207,7 @@ class ReportChartCanvas(tk.Frame):
                 lbl_disp = lbl[5:] if (len(lbl) == 10 and "-" in lbl) else lbl[:10]
                 self.canvas.create_text(
                     gx + group_width / 2, y_zero + 16,
-                    text=lbl_disp, font=("Segoe UI", 8, "bold" if n <= 15 else 7), fill="#334155"
+                    text=lbl_disp, font=("Segoe UI", 8 if n <= 15 else 7, "bold" if n <= 15 else "normal"), fill="#334155"
                 )
 
             if self.chart_type == "pnl":
@@ -590,11 +589,10 @@ class ReportsFrame(tk.Frame):
             daily_revenue[day] += b.total_amount
             daily_bills_cnt[day] += 1
 
-            pmode = (b.payment_mode or "CASH").upper()
-            if pmode == "CASH":
-                daily_cash[day] += b.total_amount
-            elif pmode in ("UPI", "ONLINE"):
-                daily_upi[day] += b.total_amount
+            from pos_billing.utils.payment_helper import parse_payment_breakdown
+            bd = parse_payment_breakdown(b.payment_mode, b.total_amount)
+            daily_cash[day] += bd["CASH"]
+            daily_upi[day] += bd["UPI"]
 
             b_cost = 0.0
             for item in b.bill_items:
@@ -996,7 +994,7 @@ class _DailyBillsDialog(tk.Toplevel):
         self.configure(bg=APP_BACKGROUND)
         self.geometry("720x480")
         self.resizable(False, False)
-        self.transient(parent)
+        self.transient(parent.winfo_toplevel())
         self.grab_set()
 
         self.date_str = date_str
@@ -1101,7 +1099,7 @@ class _DailyBillsDialog(tk.Toplevel):
             return
         try:
             headers = ["Bill No", "Date / Time", "Customer", "Amount (₹)", "Payment Mode", "Status"]
-            rows = [self._tree.item(item_id, "values") for item_id in self._tree.get_children()]
+            rows = [list(self._tree.item(item_id, "values")) for item_id in self._tree.get_children()]
             out_path = excel_exporter.export_table_to_excel(
                 filepath=path,
                 title=f"Bills for Date {self.date_str}",

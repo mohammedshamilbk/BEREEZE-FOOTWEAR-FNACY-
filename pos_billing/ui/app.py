@@ -491,33 +491,55 @@ class _ReceiptDlg(tk.Toplevel):
     """Full printable thermal/laser invoice dialog with embedded QR code."""
     def __init__(self, parent, bill: Bill, paid: float = None, change: float = None):
         super().__init__(parent)
+        self.bill = bill
+        self.paid = paid if paid is not None else (bill.paid_amount or bill.total_amount)
+        self.change = change if change is not None else max(0.0, self.paid - bill.total_amount)
+
         self.title(f"Bill Receipt - {bill.bill_number}")
         self.configure(bg=APP_BG)
-        self.geometry("560x780")
-        self.minsize(480, 560)
-        
-        if paid is None: paid = bill.paid_amount or bill.total_amount
-        if change is None: change = max(0.0, paid - bill.total_amount)
-        
+        self.geometry("620x780")
+        self.minsize(520, 560)
+
+        paid = self.paid
+        change = self.change
+
+        # Top toolbar with Printer connection & Actions
         top = tk.Frame(self, bg=WHITE, padx=12, pady=10, bd=1)
         top.config(highlightbackground=BORDER_COLOR, highlightthickness=1)
         top.pack(fill=tk.X)
-        _lbl(top, f"Receipt Preview • {bill.bill_number}", font=("Segoe UI", 10, "bold"), bg=WHITE).pack(side=tk.LEFT)
+
+        _lbl(top, f"🧾 {bill.bill_number}", font=("Segoe UI", 10, "bold"), bg=WHITE).pack(side=tk.LEFT)
+
         _btn(top, "✖ Close", "#E2E8F0", TEXT_MAIN, self.destroy, font=FONT_SMALL, padx=8, pady=4).pack(side=tk.RIGHT, padx=(4, 0))
         _btn(top, "💾 Export", ACCENT_BLUE, WHITE, lambda: self._export_file(bill, paid, change), font=FONT_SMALL, padx=8, pady=4).pack(side=tk.RIGHT, padx=3)
-        _btn(top, "🖨️ Print", SUCCESS, WHITE, self._do_print, font=FONT_SMALL, padx=8, pady=4).pack(side=tk.RIGHT, padx=3)
-        
+        _btn(top, "🖨️ Print Receipt", SUCCESS, WHITE, self._do_print, font=FONT_BOLD, padx=10, pady=4).pack(side=tk.RIGHT, padx=3)
+        _btn(top, "⚙️ Settings", "#64748B", WHITE, self._open_printer_settings, font=FONT_SMALL, padx=6, pady=4).pack(side=tk.RIGHT, padx=3)
+
+        # Connect to system printer
+        from pos_billing.utils.printer_manager import get_available_printers, load_printer_settings
+        pr_settings = load_printer_settings()
+        printers = get_available_printers()
+        def_pos_pr = pr_settings.get("pos_receipt_printer") or (printers[0] if printers else "")
+
+        self._receipt_printer_var = tk.StringVar(value=def_pos_pr)
+        self._receipt_printer_cb = ttk.Combobox(
+            top, textvariable=self._receipt_printer_var, values=printers, width=18, state="readonly"
+        )
+        self._receipt_printer_cb.pack(side=tk.RIGHT, padx=4)
+        _lbl(top, "🖨️ Printer:", font=("Segoe UI", 9, "bold"), bg=WHITE, fg=TEXT_MAIN).pack(side=tk.RIGHT)
+
         wrap = tk.Frame(self, bg=APP_BG)
         wrap.pack(fill=tk.BOTH, expand=True, padx=12, pady=12)
-        
+
         canvas = tk.Canvas(wrap, bg=WHITE, bd=1, highlightbackground=BORDER_COLOR, highlightthickness=1)
         vsb = ttk.Scrollbar(wrap, orient="vertical", command=canvas.yview)
         card = tk.Frame(canvas, bg=WHITE, padx=24, pady=20)
-        
+
+        canvas_win = canvas.create_window((0, 0), window=card, anchor="nw")
         card.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
-        canvas.create_window((0, 0), window=card, anchor="nw", width=490)
+        canvas.bind("<Configure>", lambda e: canvas.itemconfig(canvas_win, width=e.width))
         canvas.configure(yscrollcommand=vsb.set)
-        
+
         canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         vsb.pack(side=tk.RIGHT, fill=tk.Y)
         
@@ -579,9 +601,15 @@ class _ReceiptDlg(tk.Toplevel):
         if bill.total_discount > 0:
             _tot("Total Discount:", f"- ₹ {bill.total_discount:,.2f}", 1, col="#10B981")
         _tot("GRAND TOTAL:", f"₹ {bill.total_amount:,.2f}", 2, bold=True, col=PRIMARY_DARK)
-        _tot("Amount Paid:", f"₹ {paid:,.2f}", 3)
-        if change > 0:
-            _tot("Change Returned:", f"₹ {change:,.2f}", 4, bold=True, col="#D97706")
+        if "SPLIT" in (bill.payment_mode or "").upper():
+            _tot("Payment Breakdown:", bill.payment_mode, 3, bold=True, col="#0D9488")
+            _tot("Total Paid:", f"₹ {paid:,.2f}", 4)
+            if change > 0:
+                _tot("Change Returned:", f"₹ {change:,.2f}", 5, bold=True, col="#D97706")
+        else:
+            _tot("Amount Paid:", f"₹ {paid:,.2f}", 3)
+            if change > 0:
+                _tot("Change Returned:", f"₹ {change:,.2f}", 4, bold=True, col="#D97706")
             
         _sep(card, "#CBD5E1").pack(fill=tk.X, pady=10)
         
@@ -624,7 +652,27 @@ class _ReceiptDlg(tk.Toplevel):
             self._qr_frm.pack_forget()
 
     def _do_print(self):
-        messagebox.showinfo("Print Bill", f"Sent Bill {self.title()} to official thermal/laser printer queue!", parent=self)
+        from pos_billing.utils.printer_manager import print_receipt_to_system_printer
+        sel_printer = self._receipt_printer_var.get()
+        success, msg = print_receipt_to_system_printer(
+            self.bill, printer_name=sel_printer, paid=self.paid, change=self.change
+        )
+        if success:
+            messagebox.showinfo("Print Dispatched ✅", msg, parent=self)
+        else:
+            messagebox.showerror("Print Failed ⚠️", msg, parent=self)
+
+    def _open_printer_settings(self):
+        from pos_billing.utils.printer_manager import open_printer_settings_dialog
+        open_printer_settings_dialog(self, on_save_callback=self._on_printer_settings_saved)
+
+    def _on_printer_settings_saved(self):
+        from pos_billing.utils.printer_manager import get_available_printers, load_printer_settings
+        st = load_printer_settings()
+        printers = get_available_printers()
+        self._receipt_printer_cb["values"] = printers
+        chosen = st.get("pos_receipt_printer") or (printers[0] if printers else "")
+        self._receipt_printer_var.set(chosen)
 
     def _export_file(self, bill, paid, change):
         from tkinter import filedialog
@@ -738,19 +786,55 @@ class POSSalePanel(tk.Frame):
 
         _lbl(px, "Payment Mode:", bg=WHITE, font=FONT_BOLD).grid(row=0, column=0, sticky=tk.W, pady=3)
         self._method = tk.StringVar(value="CASH")
-        ttk.Combobox(px, textvariable=self._method,
-                     values=["CASH", "CARD", "CHEQUE", "UPI", "ONLINE"],
-                     state="readonly", width=14).grid(row=0, column=1, sticky="we", pady=3)
+        self._method_cb = ttk.Combobox(px, textvariable=self._method,
+                     values=["CASH", "UPI", "CARD", "SPLIT (CASH + UPI)", "SPLIT (CASH + CARD)", "ONLINE", "CHEQUE"],
+                     state="readonly", width=18)
+        self._method_cb.grid(row=0, column=1, sticky="we", pady=3)
+        self._method_cb.bind("<<ComboboxSelected>>", lambda e: self._on_app_method_change())
 
         _lbl(px, "Flat Discount (₹):", bg=WHITE, font=FONT_BOLD).grid(row=1, column=0, sticky=tk.W, pady=3)
         self._flat_disc_var = tk.StringVar(value="0.00")
         self._flat_disc_var.trace_add("write", lambda *_: self._refresh(auto_paid=False))
-        _entry(px, width=14, textvariable=self._flat_disc_var).grid(row=1, column=1, sticky="we", pady=3)
+        _entry(px, width=18, textvariable=self._flat_disc_var).grid(row=1, column=1, sticky="we", pady=3)
 
-        _lbl(px, "Amount Paid (₹):", bg=WHITE, font=FONT_BOLD).grid(row=2, column=0, sticky=tk.W, pady=3)
-        self._paid = _entry(px, width=14); self._paid.insert(0, "0")
+        self._px_inputs_wrap = tk.Frame(px, bg=WHITE)
+        self._px_inputs_wrap.grid(row=2, column=0, columnspan=2, sticky="we", pady=3)
+        self._px_inputs_wrap.columnconfigure(1, weight=1)
+
+        # Single payment mode frame
+        self._single_px_frame = tk.Frame(self._px_inputs_wrap, bg=WHITE)
+        _lbl(self._single_px_frame, "Amount Paid (₹):", bg=WHITE, font=FONT_BOLD).pack(side=tk.LEFT)
+        self._paid = _entry(self._single_px_frame, width=15); self._paid.insert(0, "0")
         self._paid.bind("<KeyRelease>", lambda e: self._refresh(auto_paid=False))
-        self._paid.grid(row=2, column=1, sticky="we", pady=3)
+        self._paid.pack(side=tk.RIGHT)
+        self._single_px_frame.pack(fill=tk.X)
+
+        # Split payment mode frame
+        self._split_px_frame = tk.Frame(self._px_inputs_wrap, bg=WHITE)
+        self._app_split_cash_var = tk.StringVar(value="0.00")
+        self._app_split_other_var = tk.StringVar(value="0.00")
+        self._app_updating_split = False
+
+        r_c = tk.Frame(self._split_px_frame, bg=WHITE)
+        r_c.pack(fill=tk.X, pady=1)
+        _lbl(r_c, "💵 Cash Paid (₹):", bg=WHITE, font=FONT_BOLD).pack(side=tk.LEFT)
+        self._app_split_cash_e = _entry(r_c, width=13, textvariable=self._app_split_cash_var)
+        self._app_split_cash_e.pack(side=tk.RIGHT)
+        self._app_split_cash_e.bind("<KeyRelease>", self._on_app_split_cash_change)
+
+        r_o = tk.Frame(self._split_px_frame, bg=WHITE)
+        r_o.pack(fill=tk.X, pady=1)
+        self._app_split_other_lbl = _lbl(r_o, "📱 UPI / GPay (₹):", bg=WHITE, font=FONT_BOLD)
+        self._app_split_other_lbl.pack(side=tk.LEFT)
+        self._app_split_other_e = _entry(r_o, width=13, textvariable=self._app_split_other_var)
+        self._app_split_other_e.pack(side=tk.RIGHT)
+        self._app_split_other_e.bind("<KeyRelease>", self._on_app_split_other_change)
+
+        r_t = tk.Frame(self._split_px_frame, bg=WHITE)
+        r_t.pack(fill=tk.X, pady=1)
+        _lbl(r_t, "Dual Paid Total:", bg=WHITE, font=FONT_BOLD).pack(side=tk.LEFT)
+        self._app_split_tot_lbl = tk.Label(r_t, text="₹ 0.00", font=("Segoe UI", 9, "bold"), fg=PRIMARY, bg=WHITE)
+        self._app_split_tot_lbl.pack(side=tk.RIGHT)
         px.columnconfigure(1, weight=1)
 
         btn_grid = tk.Frame(px, bg=WHITE)
@@ -908,42 +992,117 @@ class POSSalePanel(tk.Frame):
             self._bill.remove_bill_item(self._tree.index(sel[0]))
             self._refresh()
 
+    def _on_app_method_change(self):
+        method = self._method.get().upper()
+        tot = self._bill.total_amount if self._bill else 0.0
+
+        if "SPLIT" in method:
+            self._single_px_frame.pack_forget()
+            self._split_px_frame.pack(fill=tk.X, pady=2)
+            if "CARD" in method:
+                self._app_split_other_lbl.config(text="💳 Card Paid (₹):")
+            else:
+                self._app_split_other_lbl.config(text="📱 UPI / GPay (₹):")
+
+            half = round(tot / 2.0, 2)
+            self._app_updating_split = True
+            self._app_split_cash_var.set(f"{half:.2f}")
+            self._app_split_other_var.set(f"{max(0.0, tot - half):.2f}")
+            self._app_updating_split = False
+        else:
+            self._split_px_frame.pack_forget()
+            self._single_px_frame.pack(fill=tk.X, pady=2)
+            self._paid.delete(0, tk.END)
+            self._paid.insert(0, f"{tot:.2f}")
+
+        self._refresh(auto_paid=False)
+
+    def _on_app_split_cash_change(self, event=None):
+        if getattr(self, "_app_updating_split", False):
+            return
+        if not self._bill:
+            return
+        tot = self._bill.total_amount
+        try:
+            val = self._app_split_cash_var.get().strip()
+            if not val:
+                return
+            cash = float(val)
+            rem = max(0.0, tot - cash)
+            self._app_updating_split = True
+            self._app_split_other_var.set(f"{rem:.2f}")
+            self._app_updating_split = False
+        except ValueError:
+            pass
+        self._refresh(auto_paid=False)
+
+    def _on_app_split_other_change(self, event=None):
+        if getattr(self, "_app_updating_split", False):
+            return
+        self._refresh(auto_paid=False)
+
     def _complete(self):
         if not self._bill or not self._bill.bill_items:
             messagebox.showwarning("Empty Bill", "Please add at least one item to complete the bill", parent=self); return
         self._refresh(auto_paid=False)
-        try: paid = float(self._paid.get())
-        except ValueError:
-            messagebox.showerror("Error", "Enter a valid numerical amount paid", parent=self); return
-        
-        if paid < self._bill.total_amount:
-            diff = self._bill.total_amount - paid
-            if messagebox.askyesno("Apply Flat Discount?",
-                f"Amount paid (₹ {paid:,.2f}) is ₹ {diff:,.2f} less than the Grand Total (₹ {self._bill.total_amount:,.2f}).\n\n"
-                f"Would you like to automatically apply ₹ {diff:,.2f} as a Flat Bill Discount and complete the sale?",
-                parent=self):
-                try:
-                    cur_disc = float(self._flat_disc_var.get() or 0)
-                except ValueError:
-                    cur_disc = 0.0
-                self._flat_disc_var.set(f"{cur_disc + diff:.2f}")
-                self._refresh(auto_paid=False)
-                paid = self._bill.total_amount
-            else:
+
+        method_name = self._method.get()
+        if "SPLIT" in method_name.upper():
+            try:
+                cash_amt = float(self._app_split_cash_var.get())
+            except ValueError:
+                messagebox.showerror("Error", "Enter a valid cash payment amount", parent=self)
+                return
+            try:
+                other_amt = float(self._app_split_other_var.get())
+            except ValueError:
+                messagebox.showerror("Error", "Enter a valid second payment amount", parent=self)
                 return
 
+            paid = cash_amt + other_amt
+            other_lbl = "Card" if "CARD" in method_name.upper() else "UPI"
+            from pos_billing.utils.payment_helper import format_split_payment_mode
+            final_mode = format_split_payment_mode(cash_amt, other_amt, other_lbl)
+
+            if paid < self._bill.total_amount:
+                messagebox.showerror("Insufficient Payment", f"Split payment (₹ {paid:,.2f}) is less than Total (₹ {self._bill.total_amount:,.2f})", parent=self)
+                return
+        else:
+            final_mode = method_name
+            try:
+                paid = float(self._paid.get())
+            except ValueError:
+                messagebox.showerror("Error", "Enter a valid numerical amount paid", parent=self); return
+
+            if paid < self._bill.total_amount:
+                diff = self._bill.total_amount - paid
+                if messagebox.askyesno("Apply Flat Discount?",
+                    f"Amount paid (₹ {paid:,.2f}) is ₹ {diff:,.2f} less than the Grand Total (₹ {self._bill.total_amount:,.2f}).\n\n"
+                    f"Would you like to automatically apply ₹ {diff:,.2f} as a Flat Bill Discount and complete the sale?",
+                    parent=self):
+                    try:
+                        cur_disc = float(self._flat_disc_var.get() or 0)
+                    except ValueError:
+                        cur_disc = 0.0
+                    self._flat_disc_var.set(f"{cur_disc + diff:.2f}")
+                    self._refresh(auto_paid=False)
+                    paid = self._bill.total_amount
+                else:
+                    return
+
         completed_bill = self._bill
-        self._bill.complete_bill(paid, self._method.get())
+        self._bill.complete_bill(paid, final_mode)
         for bi in self._bill.bill_items:
             item = dao.search_item_by_code(bi.item_code)
             if item:
                 dao.update_stock(item.item_id, item.stock_quantity - bi.quantity)
         dao.save_bill(self._bill)
-        change = paid - self._bill.total_amount
+        change = max(0.0, paid - self._bill.total_amount)
+        paid_msg = f"Amount Paid:   ₹ {paid:,.2f}  [{final_mode}]" if "SPLIT" in final_mode else f"Amount Paid:   ₹ {paid:,.2f}"
         messagebox.showinfo("Transaction Complete",
             f"Bill {self._bill.bill_number} successfully completed!\n\n"
             f"Total Amount:  ₹ {self._bill.total_amount:,.2f}\n"
-            f"Amount Paid:   ₹ {paid:,.2f}\n"
+            f"{paid_msg}\n"
             f"Change Due:    ₹ {change:,.2f}\n\n"
             f"Opening Printable Bill Receipt now...", parent=self)
         self._new_bill()
@@ -955,30 +1114,67 @@ class POSSalePanel(tk.Frame):
             return
         self._bill.calculate_totals()
         from pos_billing.utils.qr_generator import show_live_upi_dialog
-        show_live_upi_dialog(self, self._bill)
+
+        method = self._method.get().upper()
+        if "SPLIT" in method:
+            try:
+                upi_amt = float(self._app_split_other_var.get())
+            except ValueError:
+                upi_amt = self._bill.total_amount
+            try:
+                cash_amt = float(self._app_split_cash_var.get())
+            except ValueError:
+                cash_amt = 0.0
+            show_live_upi_dialog(
+                self,
+                self._bill,
+                custom_amount=upi_amt,
+                note=f"Split Bill Payment: ₹ {upi_amt:,.2f} via UPI (₹ {cash_amt:,.2f} in Cash)",
+            )
+        else:
+            show_live_upi_dialog(self, self._bill)
 
     def _refresh(self, auto_paid=True):
         for r in self._tree.get_children(): self._tree.delete(r)
         if not self._bill: return
         self._bill.calculate_totals()
-        
+
         # Apply flat discount from input box
         flat_disc = 0.0
         if hasattr(self, "_flat_disc_var"):
             try: flat_disc = float(self._flat_disc_var.get() or 0)
             except ValueError: flat_disc = 0.0
             if flat_disc < 0: flat_disc = 0.0
-            
+
         self._bill.total_discount += flat_disc
         self._bill.total_amount = max(0.0, self._bill.subtotal - self._bill.total_discount)
-        
-        if auto_paid:
-            self._paid.delete(0, tk.END)
-            self._paid.insert(0, f"{self._bill.total_amount:.2f}")
-            paid = self._bill.total_amount
+
+        method = self._method.get().upper() if hasattr(self, "_method") else "CASH"
+        if "SPLIT" in method:
+            try:
+                cash = float(self._app_split_cash_var.get())
+            except ValueError:
+                cash = round(self._bill.total_amount / 2.0, 2)
+            other = max(0.0, self._bill.total_amount - cash)
+            if auto_paid:
+                self._app_updating_split = True
+                self._app_split_cash_var.set(f"{cash:.2f}")
+                self._app_split_other_var.set(f"{other:.2f}")
+                self._app_updating_split = False
+            else:
+                try: other = float(self._app_split_other_var.get())
+                except ValueError: other = 0.0
+            paid = cash + other
+            if hasattr(self, "_app_split_tot_lbl"):
+                self._app_split_tot_lbl.config(text=f"₹ {paid:,.2f}")
         else:
-            try: paid = float(self._paid.get() or 0)
-            except ValueError: paid = 0.0
+            if auto_paid:
+                self._paid.delete(0, tk.END)
+                self._paid.insert(0, f"{self._bill.total_amount:.2f}")
+                paid = self._bill.total_amount
+            else:
+                try: paid = float(self._paid.get() or 0)
+                except ValueError: paid = 0.0
 
         self._bill.balance_amount = self._bill.total_amount - paid
 
@@ -996,7 +1192,7 @@ class POSSalePanel(tk.Frame):
         self._sub_v.set(f"₹ {b.subtotal:,.2f}")
         self._disc_v.set(f"₹ {b.total_discount:,.2f}")
         self._tot_v.set(f"₹ {b.total_amount:,.2f}")
-        
+
         if paid > b.total_amount:
             change = paid - b.total_amount
             self._bal_v.set(f"₹ 0.00 (Change: ₹ {change:,.2f})")

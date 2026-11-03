@@ -346,7 +346,8 @@ def _row_to_bill(row) -> Bill:
         bill_number=row["billNumber"],
         bill_type=row["billType"],
         customer_id=row["customerId"] or 0,
-        customer_name=row["customerName"] if "customerName" in row.keys() else "",
+        customer_name=(row["customerName"] if "customerName" in row.keys() else "") or "Walk-In Customer",
+        customer_phone=(row["customerPhone"] if "customerPhone" in row.keys() and row["customerPhone"] else "") or "",
         supplier_id=row["supplierId"] or 0,
         user_id=row["userId"],
         subtotal=float(row["subtotal"] or 0),
@@ -404,7 +405,7 @@ def get_all_bills(limit: int = 200) -> List[Bill]:
     try:
         cur = conn.cursor()
         cur.execute(
-            """SELECT b.*, c.customerName
+            """SELECT b.*, c.customerName, c.phone AS customerPhone
                FROM bill b
                LEFT JOIN customer c ON b.customerId = c.customerId
                ORDER BY b.billDate DESC LIMIT ?""",
@@ -1020,16 +1021,22 @@ def get_daily_sales_by_payment_mode(date_str: str = None) -> dict:
         start = f"{date_str} 00:00:00"
         end = f"{date_str} 23:59:59"
         cur.execute("""
-            SELECT paymentMode, COALESCE(SUM(totalAmount), 0.0)
+            SELECT paymentMode, totalAmount
             FROM bill
             WHERE billDate >= ? AND billDate <= ? AND status = 'COMPLETED'
-            GROUP BY paymentMode
         """, (start, end))
         rows = cur.fetchall()
         totals = {"CASH": 0.0, "UPI": 0.0, "CARD": 0.0, "CHEQUE": 0.0, "ONLINE": 0.0}
+        from pos_billing.utils.payment_helper import parse_payment_breakdown
         for row in rows:
-            mode = (row[0] or "CASH").upper()
-            totals[mode] = float(row[1])
+            pmode = row[0] or "CASH"
+            amt = float(row[1] or 0.0)
+            bd = parse_payment_breakdown(pmode, amt)
+            totals["CASH"] += bd["CASH"]
+            totals["UPI"] += bd["UPI"]
+            totals["CARD"] += bd["CARD"]
+            totals["CHEQUE"] += bd["CHEQUE"]
+            totals["ONLINE"] += bd["OTHER"]
 
         # Expenses today
         cur.execute("""

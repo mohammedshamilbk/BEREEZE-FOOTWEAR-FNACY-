@@ -30,91 +30,17 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
-SETTINGS_FILE = "pos_billing/assets/barcode_settings.json"
+_MODULE_DIR = os.path.dirname(os.path.abspath(__file__))
+_ASSETS_DIR = os.path.normpath(os.path.join(_MODULE_DIR, "..", "assets"))
+SETTINGS_FILE = os.path.join(_ASSETS_DIR, "barcode_settings.json")
 
 
 # ─────────────────────────────────────────────────────────────
 # 1. System Printer Discovery (Windows API & Shell)
 # ─────────────────────────────────────────────────────────────
 # ── Printer Discovery Cache & Background Fetching ─────────────────────────
-_cached_printers: List[str] = []
-_cached_default_printer: str = ""
+from .printer_manager import get_available_printers, get_default_printer, load_printer_settings, save_printer_settings as save_shared_printer_settings
 
-def get_available_printers(force_refresh: bool = False) -> List[str]:
-    """
-    Fast, non-blocking printer enumeration with memoized caching.
-    Uses native C-API win32print if available, or fast PowerShell queries.
-    """
-    global _cached_printers
-    if _cached_printers and not force_refresh:
-        return _cached_printers
-
-    printers: List[str] = []
-
-    # Method A: win32print (instant C-API call)
-    try:
-        import win32print
-        flags = win32print.PRINTER_ENUM_LOCAL | win32print.PRINTER_ENUM_CONNECTIONS
-        for printer_info in win32print.EnumPrinters(flags):
-            name = printer_info[2]
-            if name and name not in printers:
-                printers.append(name)
-    except Exception as exc:
-        logger.debug("win32print not available: %s", exc)
-
-    # Method B: Fast PowerShell query if win32print produced no results
-    if not printers:
-        try:
-            cmd = ["powershell", "-NoProfile", "-Command", "Get-Printer | Select-Object -ExpandProperty Name"]
-            creationflags = 0x08000000 if hasattr(subprocess, "CREATE_NO_WINDOW") else 0
-            out = subprocess.check_output(cmd, text=True, creationflags=creationflags, timeout=2)
-            for line in out.splitlines():
-                clean = line.strip()
-                if clean and clean not in printers:
-                    printers.append(clean)
-        except Exception as exc:
-            logger.debug("PowerShell printer check skipped: %s", exc)
-
-    # Fallback list if no physical/virtual printer enumerated
-    if not printers:
-        printers = [
-            "System Default Printer",
-            "Microsoft Print to PDF",
-            "POS Thermal Printer (80mm)",
-            "Zebra LP 2824 Plus Label Printer",
-            "EPSON TM-T82 Thermal Printer"
-        ]
-
-    _cached_printers = printers
-    return _cached_printers
-
-
-def get_default_printer() -> str:
-    """Retrieve the Windows system default printer with caching."""
-    global _cached_default_printer
-    if _cached_default_printer:
-        return _cached_default_printer
-
-    try:
-        import win32print
-        _cached_default_printer = win32print.GetDefaultPrinter()
-        return _cached_default_printer
-    except Exception:
-        pass
-
-    try:
-        cmd = ["powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_Printer | Where-Object {$_.Default -eq $true}).Name"]
-        creationflags = 0x08000000 if hasattr(subprocess, "CREATE_NO_WINDOW") else 0
-        out = subprocess.check_output(cmd, text=True, creationflags=creationflags, timeout=2).strip()
-        if out:
-            _cached_default_printer = out
-            return _cached_default_printer
-    except Exception:
-        pass
-
-    printers = get_available_printers()
-    _cached_default_printer = printers[0] if printers else "System Default Printer"
-    return _cached_default_printer
 
 
 # ─────────────────────────────────────────────────────────────
@@ -423,11 +349,12 @@ def print_to_system_printer(
     pdf_path = os.path.join(temp_dir, f"bereeze_barcodes_{os.getpid()}.pdf")
 
     try:
-        pages[0].save(
+        rgb_pages = [p.convert("RGB") if p.mode != "RGB" else p for p in pages]
+        rgb_pages[0].save(
             pdf_path,
             format="PDF",
             save_all=True,
-            append_images=pages[1:],
+            append_images=rgb_pages[1:],
             resolution=300.0
         )
     except Exception as exc:
@@ -485,8 +412,11 @@ def print_to_system_printer(
 # ─────────────────────────────────────────────────────────────
 def load_barcode_settings() -> Dict[str, Any]:
     """Load saved printer and scheme settings from json file."""
+    p_settings = load_printer_settings()
+    default_printer = p_settings.get("barcode_printer") or get_default_printer()
+
     default_settings = {
-        "selected_printer": get_default_printer(),
+        "selected_printer": default_printer,
         "barcode_scheme": "Code 128 (Universal Standard)",
         "layout_type": "Thermal Roll - 50x25mm (2 Columns)",
         "store_name": "BEREEZE FOOTWEAR",
@@ -501,16 +431,29 @@ def load_barcode_settings() -> Dict[str, Any]:
                 default_settings.update(saved)
         except Exception as exc:
             logger.warning("Failed loading barcode settings: %s", exc)
+
+    # Ensure selected printer is connected / available
+    avail = get_available_printers()
+    if default_settings["selected_printer"] not in avail and avail:
+        default_settings["selected_printer"] = default_printer if default_printer in avail else avail[0]
+
     return default_settings
 
 
 def save_barcode_settings(settings: Dict[str, Any]) -> bool:
-    """Persist printer and scheme choices to json file."""
+    """Persist printer and scheme choices to json file and sync shared printer settings."""
     try:
         os.makedirs(os.path.dirname(SETTINGS_FILE), exist_ok=True)
         with open(SETTINGS_FILE, "w", encoding="utf-8") as f:
             json.dump(settings, f, indent=2)
+
+        # Sync barcode_printer to shared settings
+        p_settings = load_printer_settings()
+        p_settings["barcode_printer"] = settings.get("selected_printer", get_default_printer())
+        save_shared_printer_settings(p_settings)
+
         return True
     except Exception as exc:
         logger.error("Failed saving barcode settings: %s", exc)
         return False
+

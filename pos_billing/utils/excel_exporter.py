@@ -258,15 +258,11 @@ def export_all_days_sales_to_excel(
         daily_discount[day] += getattr(b, "total_discount", getattr(b, "discount", 0.0))
         daily_tax[day] += getattr(b, "tax_amount", 0.0)
 
-        pmode = (b.payment_mode or "CASH").upper()
-        if pmode == "CASH":
-            daily_cash_sales[day] += b.total_amount
-        elif pmode in ("UPI", "ONLINE"):
-            daily_upi_sales[day] += b.total_amount
-        elif pmode in ("CARD", "CREDIT_CARD"):
-            daily_card_sales[day] += b.total_amount
-        else:
-            daily_cash_sales[day] += b.total_amount
+        from pos_billing.utils.payment_helper import parse_payment_breakdown
+        bd = parse_payment_breakdown(b.payment_mode, b.total_amount)
+        daily_cash_sales[day] += bd["CASH"]
+        daily_upi_sales[day] += bd["UPI"]
+        daily_card_sales[day] += bd["CARD"] + bd["CHEQUE"] + bd["OTHER"]
 
         # COGS calculation
         b_cost = 0.0
@@ -564,6 +560,13 @@ def export_all_days_sales_to_excel(
 
     wb.save(filepath)
     return str(filepath)
+
+
+def generate_excel_report(filepath: Optional[str] = None) -> Path:
+    """Generate comprehensive multi-tab Excel report and return Path object."""
+    out = export_all_days_sales_to_excel(filepath=filepath)
+    return Path(out)
+
 
 
 def export_day_closing_to_excel(filepath: str, closing_data: dict) -> str:

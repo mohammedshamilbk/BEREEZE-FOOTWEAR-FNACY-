@@ -17,7 +17,7 @@ import os
 import urllib.parse
 import tkinter as tk
 from tkinter import ttk
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
     from PIL import Image
@@ -25,21 +25,20 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+_MODULE_DIR = os.path.dirname(os.path.abspath(__file__))
+_ASSETS_DIR = os.path.normpath(os.path.join(_MODULE_DIR, "..", "assets"))
+
 
 def get_store_upi_id() -> tuple[str, str]:
     """
     Retrieve the store's VPA (UPI ID) and Payee Name.
-    
-    Checks in order:
-    1. `pos_billing/assets/store_upi_id.txt` (if user configured text override)
-    2. Decodes `pos_billing/assets/store_qr.jpg` or `store_qr.png` using pyzbar/cv2
-    3. Fallback default `Pos.11400001@indus` and `Bereeze Footwear`
+    Default: `Pos.11400001@indus` and `Bereeze Footwear Fancy`.
     """
-    default_upi = "8086790086@upi"
+    default_upi = "Pos.11400001@indus"
     default_name = "Bereeze Footwear Fancy"
 
     # 1. Check text file override
-    txt_path = "pos_billing/assets/store_upi_id.txt"
+    txt_path = os.path.join(_ASSETS_DIR, "store_upi_id.txt")
     if os.path.exists(txt_path):
         try:
             with open(txt_path, "r", encoding="utf-8") as f:
@@ -53,7 +52,8 @@ def get_store_upi_id() -> tuple[str, str]:
             logger.warning("Failed reading %s: %s", txt_path, exc)
 
     # 2. Try decoding from static image assets
-    for img_path in ("pos_billing/assets/store_qr.jpg", "pos_billing/assets/store_qr.png"):
+    for img_name in ("official_indusind_qr.jpg", "store_qr.jpg", "store_qr.png"):
+        img_path = os.path.join(_ASSETS_DIR, img_name)
         if os.path.exists(img_path):
             decoded_uri = ""
             # Try pyzbar first
@@ -97,20 +97,22 @@ def generate_upi_qr(
     amount: float,
     bill_number: str = "",
     size: tuple[int, int] = (160, 160),
+    show_center_badge: bool = True,
 ) -> tuple[Image.Image, str, str]:
     """
     Generate a dynamic UPI QR Code PIL Image with the exact bill amount (`am`) pre-set.
 
     Args:
-        amount: The total amount due for the bill.
+        amount: The exact amount due for UPI payment.
         bill_number: Optional invoice / bill reference number for transaction note.
         size: Target (width, height) tuple to resize the generated PIL image.
+        show_center_badge: Draw clean amount pill badge in center of QR code.
 
     Returns:
         (pil_image, upi_uri, upi_id)
     """
     import qrcode
-    from PIL import Image
+    from PIL import Image, ImageDraw, ImageFont
 
     upi_id, payee_name = get_store_upi_id()
     amount_clean = max(0.0, float(amount))
@@ -128,15 +130,37 @@ def generate_upi_qr(
     upi_uri = f"upi://pay?{urllib.parse.urlencode(query_params)}"
 
     qr = qrcode.QRCode(
-        version=1,
-        error_correction=qrcode.constants.ERROR_CORRECT_M,
-        box_size=8,
+        version=None,
+        error_correction=qrcode.constants.ERROR_CORRECT_H if show_center_badge else qrcode.constants.ERROR_CORRECT_M,
+        box_size=10,
         border=2,
     )
     qr.add_data(upi_uri)
     qr.make(fit=True)
 
     img = qr.make_image(fill_color="#0F172A", back_color="white").convert("RGB")
+
+    # Draw centered amount badge onto the QR code image
+    if show_center_badge and amount_clean > 0:
+        w, h = img.size
+        draw = ImageDraw.Draw(img)
+        amt_str = f"₹ {amount_clean:,.0f}" if amount_clean == int(amount_clean) else f"₹ {amount_clean:,.2f}"
+        try:
+            font = ImageFont.truetype("segoeui.ttf", max(18, int(w * 0.075)))
+        except Exception:
+            font = ImageFont.load_default()
+
+        bbox = draw.textbbox((0, 0), amt_str, font=font)
+        tw = bbox[2] - bbox[0]
+        th = bbox[3] - bbox[1]
+        bw = tw + 26
+        bh = th + 14
+        bx = (w - bw) // 2
+        by = (h - bh) // 2
+
+        draw.rounded_rectangle([bx, by, bx + bw, by + bh], radius=8, fill="white", outline="#0D9488", width=3)
+        draw.text((bx + (bw - tw) // 2, by + (bh - th) // 2), amt_str, fill="#0F766E", font=font)
+
     img = img.resize(size, Image.Resampling.LANCZOS)
     return img, upi_uri, upi_id
 
@@ -166,6 +190,20 @@ def generate_upi_qr_data_url(vpa: str, payee_name: str, amount: float) -> str:
 
 
 
+def get_official_store_qr_image(size: tuple[int, int] = (250, 250)) -> Optional[Image.Image]:
+    """Load the store's official IndusInd QR code image uploaded by the merchant."""
+    from PIL import Image
+    for fname in ("official_indusind_qr.jpg", "store_qr.jpg", "store_qr.png"):
+        fpath = os.path.join(_ASSETS_DIR, fname)
+        if os.path.exists(fpath):
+            try:
+                img = Image.open(fpath).convert("RGB")
+                return img.resize(size, Image.Resampling.LANCZOS)
+            except Exception as exc:
+                logger.warning("Failed loading %s: %s", fpath, exc)
+    return None
+
+
 def get_receipt_qr_image(
     payment_mode: str,
     amount: float,
@@ -173,51 +211,58 @@ def get_receipt_qr_image(
     size: tuple[int, int] = (160, 160)
 ) -> tuple[Image.Image, str, str]:
     """
-    Return QR Code image and label text based on payment mode:
-    - CASH / CREDIT: Returns store static QR code asset.
-    - UPI / ONLINE: Generates dynamic UPI QR code with exact pre-filled bill amount.
+    Return QR Code image and label text based on payment mode for receipt preview and printing:
+    For UPI or Split payments, returns dynamic QR with exact UPI amount locked in.
     """
     from PIL import Image
+    upi_id, _ = get_store_upi_id()
     pm_upper = str(payment_mode or "").strip().upper()
 
-    if pm_upper in ("UPI", "ONLINE", "GPAY", "PHONEPE", "PAYTM"):
-        img, upi_uri, upi_id = generate_upi_qr(amount=amount, bill_number=bill_number, size=size)
-        lbl_text = f"⚡ Dynamic UPI Invoice QR (Paid ₹ {amount:,.2f})"
-        return img, upi_uri, lbl_text
+    # Calculate exact UPI portion
+    upi_amount = amount
+    if "SPLIT" in pm_upper:
+        from .payment_helper import parse_payment_breakdown
+        bd = parse_payment_breakdown(payment_mode, amount)
+        upi_amount = bd.get("UPI", amount)
 
-    # Default / Cash Mode -> Return static store QR code asset
-    cash_asset_paths = [
-        "pos_billing/assets/cash_store_qr.png",
-        "pos_billing/assets/cash_store_qr.jpg",
-        "pos_billing/assets/store_qr.png",
-        "pos_billing/assets/store_qr.jpg"
-    ]
-    for asset_path in cash_asset_paths:
-        if os.path.exists(asset_path):
-            try:
-                img = Image.open(asset_path).convert("RGB")
-                img = img.resize(size, Image.Resampling.LANCZOS)
-                return img, "https://linktr.ee/shamilmohammed926", "📲 Bereeze Store QR Code (Scan for Store Info & Offers)"
-            except Exception as exc:
-                logger.warning("Failed loading static QR asset %s: %s", asset_path, exc)
+    if "UPI" in pm_upper or pm_upper in ("ONLINE", "GPAY", "PHONEPE", "PAYTM"):
+        img, upi_uri, _ = generate_upi_qr(
+            amount=upi_amount,
+            bill_number=bill_number,
+            size=size,
+            show_center_badge=True
+        )
+        return img, upi_uri, f"⚡ UPI Locked: ₹ {upi_amount:,.2f} | {upi_id}"
 
-    # Fallback to dynamic UPI QR if static asset unavailable
-    img, upi_uri, _ = generate_upi_qr(amount=amount, bill_number=bill_number, size=size)
-    return img, upi_uri, "📲 Bereeze Store QR Code"
+    # Cash mode / fallback: official store standee QR
+    official_img = get_official_store_qr_image(size)
+    if official_img is not None:
+        return official_img, f"upi://pay?pa={upi_id}&cu=INR", f"📱 Store UPI: {upi_id}"
+
+    return generate_upi_qr(amount=amount, bill_number=bill_number, size=size, show_center_badge=False)
 
 
-def show_live_upi_dialog(parent: tk.Widget, bill: Bill) -> None:
+def show_live_upi_dialog(
+    parent: tk.Widget,
+    bill: Bill,
+    custom_amount: Optional[float] = None,
+    note: str = "",
+    on_complete_callback=None
+) -> None:
     """
-    Display an interactive modal popup with a large, dynamic UPI QR code
-    pre-filled with the exact bill amount for instant customer scanning.
+    Display an interactive modal popup with the merchant's official IndusInd QR code
+    and pre-filled bill amount for instant customer scanning.
     """
-    from PIL import ImageTk
+    from PIL import Image, ImageTk
+
+    target_amount = custom_amount if custom_amount is not None else bill.total_amount
+    upi_id, payee_name = get_store_upi_id()
 
     dlg = tk.Toplevel(parent)
-    dlg.title(f"📱 Live UPI Payment QR – Bill {bill.bill_number}")
+    dlg.title(f"📱 UPI Payment – Bill {bill.bill_number}")
     dlg.configure(bg="#F8FAFC")
-    dlg.geometry("440x560")
-    dlg.minsize(400, 520)
+    dlg.geometry("460x640")
+    dlg.minsize(420, 580)
     dlg.resizable(False, False)
 
     # Center dialog on parent window
@@ -227,93 +272,170 @@ def show_live_upi_dialog(parent: tk.Widget, bill: Bill) -> None:
         ph = parent.winfo_height()
         px = parent.winfo_rootx()
         py = parent.winfo_rooty()
-        x = max(0, px + (pw - 440) // 2)
-        y = max(0, py + (ph - 560) // 2)
-        dlg.geometry(f"440x560+{x}+{y}")
+        x = max(0, px + (pw - 460) // 2)
+        y = max(0, py + (ph - 640) // 2)
+        dlg.geometry(f"460x640+{x}+{y}")
     except Exception:
         pass
 
-    top = tk.Frame(dlg, bg="#0D9488", padx=20, pady=16)
+    # Header
+    top = tk.Frame(dlg, bg="#0D9488", padx=20, pady=14)
     top.pack(fill=tk.X)
-    top.pack_propagate(False)
 
+    top_title = "📱 Scan & Pay via UPI" if custom_amount is None else "📱 Scan & Pay UPI Portion"
     tk.Label(
         top,
-        text="📱 Scan & Pay via UPI",
-        font=("Segoe UI", 16, "bold"),
+        text=top_title,
+        font=("Segoe UI", 15, "bold"),
         fg="white",
         bg="#0D9488",
     ).pack(anchor="center")
+    sub_title = "IndusInd Bank • Google Pay • PhonePe • Paytm • BHIM" if not note else f"{note}\nIndusInd Bank • Google Pay • PhonePe • Paytm • BHIM"
     tk.Label(
         top,
-        text="Google Pay • PhonePe • Paytm • BHIM",
-        font=("Segoe UI", 9),
+        text=sub_title,
+        font=("Segoe UI", 8),
         fg="#E0F2F1",
         bg="#0D9488",
     ).pack(anchor="center", pady=(2, 0))
 
-    body = tk.Frame(dlg, bg="#F8FAFC", padx=24, pady=18)
+    body = tk.Frame(dlg, bg="#F8FAFC", padx=20, pady=10)
     body.pack(fill=tk.BOTH, expand=True)
 
-    img, upi_uri, upi_id = generate_upi_qr(
-        amount=bill.total_amount,
+    # Load both QR codes: Pre-filled Amount image & Official Standee image
+    dyn_raw, upi_uri, _ = generate_upi_qr(
+        amount=target_amount,
         bill_number=bill.bill_number,
-        size=(240, 240),
+        size=(250, 250),
+        show_center_badge=True
     )
-    # Retain reference to avoid garbage collection
-    photo = ImageTk.PhotoImage(img)
-    dlg._qr_photo = photo  # type: ignore[attr-defined]
+    official_raw = get_official_store_qr_image((250, 250))
+    if official_raw is None:
+        official_raw = dyn_raw
 
-    qr_card = tk.Frame(body, bg="white", bd=1, relief=tk.SOLID, padx=12, pady=12)
+    photo_dyn = ImageTk.PhotoImage(dyn_raw)
+    photo_official = ImageTk.PhotoImage(official_raw)
+
+    dlg._photo_dyn = photo_dyn            # type: ignore[attr-defined]
+    dlg._photo_official = photo_official  # type: ignore[attr-defined]
+
+    # Mode Selector Tabs
+    tab_frame = tk.Frame(body, bg="#E2E8F0", padx=3, pady=3)
+    tab_frame.pack(pady=(2, 8))
+
+    current_mode = ["dynamic"]
+
+    # QR Card Canvas (Default to Dynamic Pre-filled Amount QR)
+    qr_card = tk.Frame(body, bg="white", bd=1, relief=tk.SOLID, padx=10, pady=10)
     qr_card.config(highlightbackground="#CBD5E1", highlightthickness=1, bd=0)
-    qr_card.pack(pady=(4, 12))
+    qr_card.pack(pady=4)
 
-    canvas = tk.Canvas(qr_card, width=240, height=240, bg="white", bd=0, highlightthickness=0)
+    canvas = tk.Canvas(qr_card, width=250, height=250, bg="white", bd=0, highlightthickness=0)
     canvas.pack()
-    canvas.create_image(120, 120, image=photo)
+    canvas_img = canvas.create_image(125, 125, image=photo_dyn)
 
-    badge = tk.Frame(body, bg="#DCFCE7", padx=16, pady=8, bd=1)
+    def _set_mode(mode: str):
+        current_mode[0] = mode
+        if mode == "dynamic":
+            canvas.itemconfig(canvas_img, image=photo_dyn)
+            btn_tab_dyn.config(bg="#0D9488", fg="white")
+            btn_tab_off.config(bg="#E2E8F0", fg="#334155")
+            lbl_mode_desc.config(text=f"⚡ Pre-filled Scanner – Exact ₹ {target_amount:,.2f} locked in QR!")
+        else:
+            canvas.itemconfig(canvas_img, image=photo_official)
+            btn_tab_off.config(bg="#0D9488", fg="white")
+            btn_tab_dyn.config(bg="#E2E8F0", fg="#334155")
+            lbl_mode_desc.config(text="🏬 Static Standee QR (Customer manually enters amount)")
+
+    btn_tab_dyn = tk.Button(
+        tab_frame, text="⚡ Pre-filled Amount Scanner", font=("Segoe UI", 9, "bold"),
+        bg="#0D9488", fg="white", relief=tk.FLAT, cursor="hand2", padx=10, pady=4,
+        command=lambda: _set_mode("dynamic")
+    )
+    btn_tab_dyn.pack(side=tk.LEFT)
+
+    btn_tab_off = tk.Button(
+        tab_frame, text="🏬 Static Standee QR", font=("Segoe UI", 9, "bold"),
+        bg="#E2E8F0", fg="#334155", relief=tk.FLAT, cursor="hand2", padx=10, pady=4,
+        command=lambda: _set_mode("official")
+    )
+    btn_tab_off.pack(side=tk.LEFT)
+
+    lbl_mode_desc = tk.Label(
+        body, text=f"⚡ Pre-filled Scanner – Exact ₹ {target_amount:,.2f} locked in QR!",
+        font=("Segoe UI", 8, "italic"), fg="#0D9488", bg="#F8FAFC"
+    )
+    lbl_mode_desc.pack(pady=(2, 6))
+
+    # Amount Pill
+    badge = tk.Frame(body, bg="#DCFCE7", padx=16, pady=6, bd=1)
     badge.config(highlightbackground="#86EFAC", highlightthickness=1, bd=0)
-    badge.pack(fill=tk.X, pady=(0, 10))
+    badge.pack(fill=tk.X, pady=(0, 6))
 
+    badge_label = "⚡ AMOUNT TO PAY" if custom_amount is None else "⚡ UPI PORTION AMOUNT"
     tk.Label(
         badge,
-        text="⚡ EXACT AMOUNT LOCKED IN QR",
+        text=badge_label,
         font=("Segoe UI", 8, "bold"),
         fg="#166534",
         bg="#DCFCE7",
     ).pack(anchor="center")
     tk.Label(
         badge,
-        text=f"₹ {bill.total_amount:,.2f}",
-        font=("Segoe UI", 18, "bold"),
+        text=f"₹ {target_amount:,.2f}",
+        font=("Segoe UI", 17, "bold"),
         fg="#15803D",
         bg="#DCFCE7",
     ).pack(anchor="center")
 
     tk.Label(
         body,
-        text=f"Merchant UPI ID: {upi_id}\n💡 Customer scans this code & the exact bill amount is automatically set in their payment app!",
-        font=("Segoe UI", 8),
-        fg="#64748B",
+        text=f"Merchant: {payee_name}  |  UPI ID: {upi_id}",
+        font=("Segoe UI", 8, "bold"),
+        fg="#334155",
         bg="#F8FAFC",
         justify=tk.CENTER,
-    ).pack(pady=(0, 12))
+    ).pack(pady=(2, 10))
 
-    btn = tk.Button(
-        body,
-        text="✅ Close & Return to Sale",
-        font=("Segoe UI", 10, "bold"),
-        bg="#0D9488",
+    # Action Buttons
+    action_box = tk.Frame(body, bg="#F8FAFC")
+    action_box.pack(fill=tk.X, pady=(0, 4))
+
+    def _on_confirm():
+        dlg.destroy()
+        if on_complete_callback:
+            on_complete_callback()
+
+    if on_complete_callback:
+        btn_complete = tk.Button(
+            action_box,
+            text="✅ Payment Received & Complete Bill",
+            font=("Segoe UI", 10, "bold"),
+            bg="#16A34A",
+            fg="white",
+            activebackground="#15803D",
+            activeforeground="white",
+            relief=tk.FLAT,
+            cursor="hand2",
+            pady=8,
+            command=_on_confirm,
+        )
+        btn_complete.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 6))
+
+    btn_close = tk.Button(
+        action_box,
+        text="✖ Close",
+        font=("Segoe UI", 9, "bold"),
+        bg="#64748B",
         fg="white",
-        activebackground="#0F766E",
+        activebackground="#475569",
         activeforeground="white",
         relief=tk.FLAT,
         cursor="hand2",
         pady=8,
         command=dlg.destroy,
     )
-    btn.pack(fill=tk.X)
+    btn_close.pack(side=tk.RIGHT if on_complete_callback else tk.TOP, fill=tk.X, expand=not on_complete_callback)
 
     dlg.grab_set()
     dlg.transient(parent)
