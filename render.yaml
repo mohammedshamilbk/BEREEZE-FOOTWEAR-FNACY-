@@ -1,0 +1,40 @@
+# render.yaml - Render Blueprint for Bereeze Central POS Web Dashboard + PostgreSQL
+databases:
+  - name: bereeze-central-db
+    plan: free
+    databaseName: bereeze_central
+    user: bereeze_app
+
+services:
+  - type: web
+    name: bereeze-central-pos
+    runtime: python
+    plan: free
+    buildCommand: pip install --upgrade pip && pip install -r central_server/requirements.txt
+    startCommand: gunicorn -w 1 -k gthread --threads 8 -b 0.0.0.0:$PORT --timeout 120 central_server.wsgi:app
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: FLASK_ENV
+        value: production
+      - key: FORCE_HTTPS
+        value: "true"
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: INITIAL_ADMIN_USERNAME
+        value: admin
+      - key: INITIAL_ADMIN_PASSWORD
+        sync: false
+      - key: INITIAL_BRANCH_CODE
+        value: BR-001
+      - key: INITIAL_BRANCH_NAME
+        value: Main Flagship Branch
+      - key: DATABASE_URL
+        fromDatabase:
+          name: bereeze-central-db
+          property: connectionString

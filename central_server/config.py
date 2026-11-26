@@ -12,14 +12,23 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent
 
 
+def _normalize_db_url(url: str) -> str:
+    """Normalize PaaS Postgres URLs for SQLAlchemy 2 and psycopg2."""
+    cleaned = (url or "").strip()
+    if cleaned.startswith("postgres://"):
+        return "postgresql+psycopg2://" + cleaned[len("postgres://"):]
+    if cleaned.startswith("postgresql://"):
+        return "postgresql+psycopg2://" + cleaned[len("postgresql://"):]
+    return cleaned
+
+
 class BaseConfig:
     SECRET_KEY = os.getenv("SECRET_KEY", "dev-insecure-secret-change-me-in-production")
     JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", SECRET_KEY)
     JWT_EXPIRES_HOURS = int(os.getenv("JWT_EXPIRES_HOURS", "12"))
 
-    SQLALCHEMY_DATABASE_URI = os.getenv(
-        "DATABASE_URL",
-        f"sqlite:///{BASE_DIR / 'central_dev.sqlite'}",
+    SQLALCHEMY_DATABASE_URI = _normalize_db_url(
+        os.getenv("DATABASE_URL") or f"sqlite:///{BASE_DIR / 'central_dev.sqlite'}"
     )
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     SQLALCHEMY_ENGINE_OPTIONS = {

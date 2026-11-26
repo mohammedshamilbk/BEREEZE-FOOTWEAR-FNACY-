@@ -20,6 +20,7 @@ from pathlib import Path
 import openpyxl
 
 from central_server.app import create_app
+from central_server.config import _normalize_db_url
 from central_server.app.extensions import db
 from central_server.app.models import Bill, Branch, Item, Role, User
 from central_server.app.security import hash_password, login_rate_limiter
@@ -452,6 +453,33 @@ class TestMultiBranchSyncAndServer(unittest.TestCase):
             self.assertEqual(r.status_code, 401)
         blocked = rl_client.post("/api/auth/login", json={"username": "br1_manager", "password": "StaffPass!123"})
         self.assertEqual(blocked.status_code, 429)
+
+    def test_04_deployment_url_normalization_and_healthcheck(self):
+        self.assertEqual(
+            _normalize_db_url("postgres://u:p@h:5432/db"),
+            "postgresql+psycopg2://u:p@h:5432/db",
+        )
+        self.assertEqual(
+            _normalize_db_url("postgresql://u:p@h:5432/db"),
+            "postgresql+psycopg2://u:p@h:5432/db",
+        )
+        self.assertEqual(
+            _normalize_db_url("postgresql+psycopg2://u:p@h:5432/db"),
+            "postgresql+psycopg2://u:p@h:5432/db",
+        )
+        self.assertEqual(
+            _normalize_db_url("sqlite:///tmp/test.sqlite"),
+            "sqlite:///tmp/test.sqlite",
+        )
+
+        # Health probe on /api/health must succeed over internal HTTP even with FORCE_HTTPS=True
+        prev_force = self.app.config.get("FORCE_HTTPS")
+        self.app.config["FORCE_HTTPS"] = True
+        try:
+            self.assertEqual(self.client.get("/api/health").status_code, 200)
+            self.assertEqual(self.client.get("/api/bills").status_code, 400)
+        finally:
+            self.app.config["FORCE_HTTPS"] = prev_force
 
 
 if __name__ == "__main__":

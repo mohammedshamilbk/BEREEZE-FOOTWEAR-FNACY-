@@ -90,7 +90,8 @@ def create_app(config_name: Optional[str] = None, auto_seed: bool = True) -> Fla
 
     @app.before_request
     def _enforce_https():
-        if app.config.get("FORCE_HTTPS") and not request.is_secure:
+        # Allow local/PaaS container health probes on /api/health over plain HTTP
+        if app.config.get("FORCE_HTTPS") and not request.is_secure and request.path != "/api/health":
             if request.path.startswith("/api/"):
                 return jsonify({"error": "HTTPS is required."}), 400
             return redirect(request.url.replace("http://", "https://", 1), code=301)

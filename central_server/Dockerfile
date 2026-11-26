@@ -18,9 +18,10 @@ RUN pip install --no-cache-dir -r /app/central_server/requirements.txt
 
 COPY central_server /app/central_server
 
+ENV PORT=8000
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD curl -f http://localhost:8000/api/health || exit 1
+  CMD curl -f http://localhost:${PORT:-8000}/api/health || exit 1
 
-CMD ["gunicorn", "-w", "4", "-k", "gthread", "--threads", "4", "-b", "0.0.0.0:8000", "--timeout", "120", "central_server.wsgi:app"]
+CMD ["sh", "-c", "gunicorn -w 1 -k gthread --threads 8 -b 0.0.0.0:${PORT:-8000} --timeout 120 central_server.wsgi:app"]
