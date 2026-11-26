@@ -1,193 +1,215 @@
-# 👟 Bereeze Footwear Fancy — Python POS Billing System
+# Bereeze Footwear Fancy — Multi-Branch POS & Central Cloud Admin
 
-An enterprise-grade, high-performance **Point of Sale (POS), Inventory Management & Shop Closing System** built with **Python 3**, **Tkinter GUI**, and **SQLite / MySQL**, custom tailored for retail footwear businesses.
+An offline-first **Point of Sale (POS), Inventory, Billing & Multi-Branch Cloud Management System** built with **Python**, **Tkinter + SQLite** (at each shop/branch) and **Flask + SQLAlchemy + PostgreSQL + Chart.js** (central admin server).
 
-![Python](https://img.shields.io/badge/Python-3.8%2B-blue?logo=python&logoColor=white)
-![GUI](https://img.shields.io/badge/GUI-Tkinter%20(High--DPI)-emerald)
-![Database](https://img.shields.io/badge/Database-SQLite%20%2F%20MySQL-orange)
-![Tests](https://img.shields.io/badge/Tests-Passing%20(14%2F14)-brightgreen)
-![Security](https://img.shields.io/badge/Security-Hardened%20(SQLi%20Safe)-purple)
+![Python](https://img.shields.io/badge/Python-3.10%2B-blue?logo=python&logoColor=white)
+![Desktop](https://img.shields.io/badge/Shop%20POS-Tkinter%20%2B%20SQLite-teal)
+![Server](https://img.shields.io/badge/Central%20Server-Flask%20%2B%20PostgreSQL-0f766e)
+![Tests](https://img.shields.io/badge/Tests-22%2F22%20Passing-brightgreen)
+![Security](https://img.shields.io/badge/Security-bcrypt%20%7C%20CSRF%20%7C%20RBAC-purple)
 
 ---
 
-## 📖 Table of Contents
+## Table of Contents
 
 - [Overview](#-overview)
 - [Key Features](#-key-features)
-  - [🛒 Point of Sale & Billing](#-point-of-sale--billing)
-  - [🗓️ Yesterday vs. Today Comparative Dashboard](#️-yesterday-vs-today-comparative-dashboard)
-  - [🔒 Shop Closing & Cash Reconciliation](#-shop-closing--cash-reconciliation)
-  - [📱 Dynamic UPI QR Payment Generator](#-dynamic-upi-qr-payment-generator)
-  - [🏷️ Barcode Printer & Label Engine](#️-barcode-printer--label-engine)
-  - [📦 Inventory & Supplier Management](#-inventory--supplier-management)
-  - [💾 Backup & Disaster Recovery](#-backup--disaster-recovery)
 - [Project Architecture](#-project-architecture)
-- [Getting Started](#-getting-started)
+- [Quick Start](#-quick-start)
+- [Connecting a Branch POS to Central Server](#-connecting-a-branch-pos-to-central-server)
+- [Central REST API Reference](#-central-rest-api-reference)
+- [Security](#-security)
 - [Running Automated Tests](#-running-automated-tests)
-- [Database & Configuration](#-database--configuration)
-- [Security & Quality Standards](#-security--quality-standards)
-- [License](#-license)
+- [Production Deployment](#-production-deployment)
 
 ---
 
-## 🧾 Overview
+## Overview
 
-**Bereeze Footwear Fancy POS** is a desktop application providing a complete retail workflow — from fast barcode scanning, item carts, and customer credit/loyalty tracking to dynamic UPI QR payments, custom thermal barcode label printing, expense monitoring, and day-end cash counter reconciliation.
+**Bereeze Footwear Fancy** runs independently at each shop/branch on a local **SQLite** database (`pos_data.sqlite`) so billing, barcode printing, UPI QR generation, and stock management continue working seamlessly even when the internet goes down.
 
-It runs out-of-the-box with a local zero-config **SQLite** database (`pos_data.sqlite`) and seamlessly supports **MySQL** servers for multi-terminal retail setups.
-
----
-
-## ✨ Key Features
-
-### 🛒 Point of Sale & Billing
-- **Instant Product Search**: Search products by name, code, or barcode.
-- **Cart & Pricing Math**: Real-time subtotal, line-item discounts, flat bill discounts, and net totals.
-- **Stock Auto-Deduction**: Inventory stock levels automatically decrement upon sale completion.
-- **Multiple Payment Modes**: Cash (with change calculation), Card, UPI, Cheque, and Credit.
-- **Receipt Generator**: Formatted printable bill receipts.
-
-### 🗓️ Yesterday vs. Today Comparative Dashboard
-- **Comparative Side-by-Side KPIs**: Displays **Yesterday's Summary** (Yesterday's Cash in Counter, Yesterday's UPI Received, Yesterday's Expenses, Yesterday's Sales & Bills) alongside **Today's Live Counter**.
-- **Instant Financial Visibility**: Shop owners can instantly compare day-over-day sales, cash flow, and counter balances upon launch.
-
-### 🔒 Shop Closing & Cash Reconciliation
-- **Interactive Day-End Modal**: Accessible via the `🔒 Close Shop` button on the dashboard.
-- **Physical Cash Tally**: Computes System Expected Cash in Counter (`Gross Cash Sales - Cash Expenses`) and compares against physical drawer cash entered by staff.
-- **Real-Time Variance Calculation**: Highlights **Over / Short / Matched** cash balances instantly.
-- **Report Exporting**: Exports timestamped CSV closing statements to `exports/day_closing_{YYYYMMDD}.csv`.
-
-### 📱 Dynamic UPI QR Payment Generator
-- **Exact Amount Locking**: Encodes the store's VPA (UPI ID) and locks the exact bill amount into the QR code.
-- **One-Scan Checkout**: Customers scan the screen with Google Pay, PhonePe, Paytm, or BHIM, and the payment app automatically pre-fills the exact bill total.
-
-### 🏷️ Barcode Printer & Label Engine
-- **Multi-Scheme Support**: Generates Code 128, Code 39, EAN-13 1D barcodes and 2D QR codes.
-- **Thermal Label Rendering**: Renders 2-column retail sticker labels (Store Name, Product Title, Size, Color, Price, Barcode).
-- **Direct Windows Spooler**: Dispatches jobs directly to optical label/thermal printers (Zebra, Epson, POS-80) or virtual PDF printers.
-
-### 📦 Inventory & Supplier Management
-- **Full Item Master CRUD**: Sizes, colors, materials, categories, manufacturer details, purchase price, selling price, and reorder levels.
-- **Supplier Ledger & Purchase Invoices**: Track supplier purchase bills, payment history (Cash, Bank Transfer, UPI), and outstanding supplier balances.
-- **Customer Management**: Register customers, track outstanding balances, credit limits, and credit 10% loyalty points automatically.
-
-### 💾 Backup & Disaster Recovery
-- **SQLite Online Backup**: Creates non-blocking online database backups to `backups/` without locking active sales transactions.
-- **Pre-Restore Safety Snapshots**: Takes an automatic safety snapshot before restoring any historical backup database.
+A lightweight, non-intrusive sync client (`pos_billing/sync_client/`) queues every local insert, update, soft delete, and stock delta inside an atomic SQLite outbox (`sync_outbox`) and pushes batches in the background with exponential backoff to one central **Flask + PostgreSQL** server (`central_server/`).
 
 ---
 
-## 🏗️ Project Architecture
+## Key Features
+
+### Shop / Branch POS (`pos_billing/`)
+- **Zero-Disruption Local Operation:** All existing billing workflows, receipt printing, dynamic UPI QR codes, thermal barcode labels, customer loyalty, supplier ledgers, expenses, and day-end cash closing run locally against SQLite.
+- **Safe Schema Migration:** Automatically adds `uuid`, `updated_at`, `synced`, `branch_id`, and `is_deleted` columns via `PRAGMA table_info` + `ALTER TABLE` on startup without altering existing tables or data.
+- **Offline-First Sync & Outbox:**
+  - Captures writes inside the same SQLite transaction as the POS operation.
+  - Sends stock changes as **deltas** (`item_stock_delta`) rather than overwriting totals.
+  - Uses **Last-Write-Wins** (`updated_at`) for master data and pulls central updates (`GET /api/sync/pull`).
+  - Performs an automatic one-time initial upload of pre-existing local records.
+  - Retries failed syncs in the background with **exponential backoff**.
+- **Live Status Pill:** Top-bar indicator (`Online`, `Offline`, `Syncing`, `Local Mode` + `Pending: N`) with click-to-configure branch credentials.
+
+### Central Flask + PostgreSQL Web Server (`central_server/`)
+- **Multi-Branch Admin Dashboard:** Mobile-responsive HTML/CSS/JS UI with **Chart.js** visualizations (daily sales trend, branch revenue comparison, payment mode breakdown), today's KPIs, totals per branch, top items, low stock alerts, and recent bills.
+- **Near-Live Updates:** Server-Sent Events (`/api/stream`) with automatic 8-second polling fallback.
+- **Search, Filter & Export:** Filter by branch, date range, and staff user; global search across bill numbers, customers, phones, and items; column sorting and pagination; one-click **Excel** (`openpyxl`) and **PDF** (`reportlab`) exports.
+- **Role-Based Views:**
+  - **Admin:** Sees all branches, manages branches, users, roles, per-device revocable API keys, and inspects old/new JSON diffs in the Activity Log.
+  - **Branch / Staff (`MANAGER`, `STAFF`, `CASHIER`):** Strictly locked to their assigned branch on every endpoint.
+
+---
+
+## Project Architecture
 
 ```text
 Bereezefootwearfancy/
-├── pos_billing/
-│   ├── assets/              # Store QR codes and barcode configuration files
-│   ├── database/            # Database layer
-│   │   ├── connection.py    # SQLite & MySQL connection provider
-│   │   ├── dao.py           # Data Access Objects (100% Parameterized SQL)
-│   │   ├── db_init.py       # Database schema initializer & tables builder
-│   │   └── models.py        # Data models (User, Customer, ItemMaster, Bill, Expense)
-│   ├── payment/             # Payment processing engine (Cash, Card, Cheque, Digital)
-│   ├── ui/                  # Tkinter UI Architecture
-│   │   ├── app.py           # Main application root & High-DPI controller
-│   │   ├── constants.py     # Modern color palette & typography
-│   │   ├── login_frame.py   # Authentication screen
-│   │   ├── main_frame.py    # Navigation sidebar & frame switcher
-│   │   ├── widgets.py      # Custom styled buttons, entry fields, & tables
-│   │   └── frames/          # View modules
-│   │       ├── dashboard_frame.py      # Yesterday vs Today & Shop Closing modal
-│   │       ├── pos_sale_frame.py       # Live POS sale terminal
-│   │       ├── inventory_frame.py      # Stock management
-│   │       ├── customer_frame.py       # Customer management & credit
-│   │       ├── supplier_frame.py       # Supplier ledger & purchase bills
-│   │       ├── expenses_frame.py       # Store expenses tracker
-│   │       ├── reports_frame.py        # Financial summaries & CSV/Excel exports
-│   │       ├── user_frame.py           # User accounts & permissions
-│   │       └── barcode_print_frame.py  # Thermal barcode label printer
-│   └── utils/               # Utilities & Helpers
-│       ├── backup_manager.py # Backup & disaster recovery system
-│       ├── barcode_printer.py# Thermal label renderer & printer spooler
-│       ├── path_manager.py   # Folder recovery & path traversal security
-│       └── qr_generator.py   # Dynamic UPI QR generator
-├── tests/                   # Automated unit test suite
-│   ├── test_billing.py      # Billing calculation & payment processor tests
-│   ├── test_dao.py          # Database CRUD & persistence tests
-│   └── test_exports_backup.py # Folder safety & backup manager tests
-├── run.py                   # Main application entry point
-├── requirements.txt         # Optional dependencies configuration
+├── pos_billing/                        # Branch POS application
+│   ├── main.py                         # Entry point (FastAPI Web POS default; --desktop for Tkinter)
+│   ├── database/
+│   │   ├── connection.py               # SQLite / MySQL connection manager
+│   │   ├── db_init.py                  # Schema initializer + safe sync migration hook
+│   │   ├── dao.py                      # Parameterized DAOs + atomic outbox/delta hooks
+│   │   └── models.py                   # Python dataclasses
+│   ├── sync_client/                    # Offline-first branch sync engine (stdlib only)
+│   │   ├── config.py                   # Loads config/sync_config.json & POS_* env vars
+│   │   ├── migrations.py               # Safe ALTER TABLE + sync_outbox + sync_state
+│   │   ├── outbox.py                   # Transactional outbox, initial upload, LWW pull
+│   │   ├── dao_hooks.py                # Write/delete/stock-delta hooks for dao.py
+│   │   ├── client.py                   # HTTP JSON client (X-API-Key auth)
+│   │   ├── worker.py                   # Background daemon with exponential backoff
+│   │   └── status_widget.py            # Tkinter header status badge & settings modal
+│   ├── ui/                             # Tkinter desktop UI (with SyncStatusWidget)
+│   ├── backend/                        # Local FastAPI Web POS backend
+│   ├── web/                            # Local Web POS PWA assets
+│   └── utils/                          # Backups, Excel exports, barcode/receipt printers, UPI QR
+│
+├── central_server/                     # Central Flask + PostgreSQL server & admin dashboard
+│   ├── run.py                          # Local dev launcher (http://127.0.0.1:5000)
+│   ├── wsgi.py                         # Production Gunicorn WSGI entry point
+│   ├── config.py                       # Development / Production / Testing configs
+│   ├── requirements.txt                # Central server Python dependencies
+│   ├── .env.example                    # Environment variables template
+│   ├── Dockerfile                      # Production Gunicorn container
+│   ├── docker-compose.prod.yml         # PostgreSQL + Flask/Gunicorn + Nginx stack
+│   ├── deploy/
+│   │   ├── nginx.conf                  # HTTPS reverse proxy (Let's Encrypt SSL + SSE)
+│   │   └── backup_postgres.sh          # Daily pg_dump backup script (30-day retention)
+│   ├── migrations/
+│   │   └── schema.sql                  # Reference PostgreSQL DDL
+│   ├── app/
+│   │   ├── __init__.py                 # Flask app factory, ProxyFix, HTTPS/security headers
+│   │   ├── extensions.py               # SQLAlchemy, Flask-Migrate, Bcrypt
+│   │   ├── models.py                   # Central & mirrored SQLAlchemy models
+│   │   ├── security.py                 # bcrypt, JWT/session, CSRF, rate limiter, API key auth, RBAC
+│   │   ├── validators.py               # Input sanitization & datetime helpers
+│   │   ├── audit.py                    # ActivityLog writer & SSE broadcaster
+│   │   ├── services/
+│   │   │   ├── sync_service.py         # Idempotent push processor, LWW, stock deltas, pull
+│   │   │   └── export_service.py       # openpyxl & reportlab export builders
+│   │   ├── routes/                     # web, auth, sync, data, admin, export blueprints
+│   │   ├── templates/index.html        # Responsive Admin & Staff Web Dashboard
+│   │   └── static/                     # dashboard.css & dashboard.js
+│   └── tests/
+│       └── test_sync_and_server.py     # Offline->online, idempotency, LWW, RBAC, export tests
+│
+├── tests/                              # Existing POS unit tests (billing, DAO, API, backups)
+├── run.py                              # Root launcher
 └── README.md
 ```
 
 ---
 
-## 🚀 Getting Started
+## Quick Start
 
-### Prerequisites
-- **Python 3.8+** installed on Windows, macOS, or Linux.
-- Tkinter (included with Python installation on Windows).
-
-### Installation & Launch
-
-1. **Clone the repository**:
-   ```bash
-   git clone https://github.com/mohammedshamilbk/Bereezefootwearfancy.git
-   cd Bereezefootwearfancy
-   ```
-
-2. **Launch the POS Application**:
-   ```bash
-   python run.py
-   ```
-   *or*
-   ```bash
-   python -m pos_billing
-   ```
-
-3. **Default Login Credentials**:
-   - **Username**: `admin`
-   - **Password**: `admin123`
-
----
-
-## 🧪 Running Automated Tests
-
-Run the full unit test suite to verify billing calculations, database persistence, and backup routines:
+### 1. Run the Central Flask Server (HQ)
 
 ```bash
-python -m unittest discover -s tests -p "test_*.py"
+cd central_server
+python -m venv .venv
+# Windows: .venv\Scripts\activate  |  Linux/macOS: source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+python run.py
 ```
 
-**Expected Test Result Output**:
-```text
-Ran 14 tests in 0.091s
+Open **http://127.0.0.1:5000** and sign in with the seeded admin credentials from `central_server/config.py` / `.env` (default dev username: `admin`, password: `Admin@2026!`; change immediately in production).
 
-OK
-```
+### 2. Run the Branch Shop POS
 
----
-
-## ⚙️ Database & Configuration
-
-- **Default Storage**: The application automatically creates and uses `pos_data.sqlite` in the project root.
-- **MySQL Integration**: To use a remote MySQL server, configure `config.properties` in the project root:
-  ```properties
-  db.url=jdbc:mysql://localhost:3306/bereeze_pos
-  db.user=root
-  db.password=your_password
+* **Desktop POS UI (Tkinter + Offline Sync Pill):**
+  ```bash
+  python run.py --desktop
+  ```
+  *(or `python -m pos_billing --desktop`)*
+* **Local Web POS Mode (FastAPI):**
+  ```bash
+  python run.py
   ```
 
 ---
 
-## 🛡️ Security & Quality Standards
+## Connecting a Branch POS to Central Server
 
-- **SQL Injection Defense**: 100% prepared parameterized SQL statements across all queries in `dao.py`.
-- **Path Traversal Protection**: File export and backup functions sanitize inputs using `path_manager.py`.
-- **Zero Unsafe Code**: Contains zero `eval()`, `exec()`, or `pickle` vulnerabilities.
-- **High-DPI Awareness**: Includes Windows DPI awareness calls for sharp text rendering on modern high-resolution displays.
+1. Sign in to the Central Dashboard as **Admin** (`http://127.0.0.1:5000`).
+2. Open **Branches & API Keys** → create a branch (or use `BR-001`) → generate a **Device API Key** and copy the one-time `brz_...` key.
+3. In the Shop Desktop POS (`python run.py --desktop`), click the top-bar sync badge (`○ Local Mode | Pending: 0`).
+4. Check **Enable background cloud sync**, enter your Central Server URL, Branch Code, and Device API Key, then click **Save & Sync Now** *(stored in `config/sync_config.json`, which is git-ignored)*.
 
 ---
 
-## 📄 License
+## Central REST API Reference
+
+| Method & Path | Auth | Description |
+|---|---|---|
+| `GET /api/health` | Public | Server health check & UTC server timestamp |
+| `POST /api/auth/login` | Public (Rate-limited) | Authenticates with bcrypt; sets session cookie, returns JWT + CSRF token |
+| `POST /api/auth/logout` | Session / JWT + CSRF | Ends session & records logout in `activity_log` |
+| `GET /api/auth/me` | Session / JWT | Returns authenticated user profile & CSRF token |
+| `POST /api/sync/push` | `X-API-Key` + `X-Branch-Code` | Idempotent batch upload (`event_uuid` deduplicated, stock deltas applied atomically) |
+| `GET /api/sync/pull?since=` | `X-API-Key` | Pulls master-data updates (`items`, `customers`, `suppliers`) since timestamp |
+| `GET /api/dashboard/summary` | Session / JWT | Branch KPIs, totals per branch, top items, low stock, chart series, recent bills |
+| `GET /api/bills` / `GET /api/bills/<uuid>` | Session / JWT | Searchable, sortable, paginated bills & line items |
+| `GET /api/sales`, `/api/stock`, `/api/customers`, `/api/expenses` | Session / JWT | Branch-scoped reporting & inventory queries (`PUT /api/stock/<uuid>` for Admin/Manager updates) |
+| `GET /api/stream` | Session / JWT | Server-Sent Events stream for near-live dashboard updates |
+| `GET /api/export/excel`, `/api/export/pdf` | Session / JWT | Filtered `.xlsx` (`openpyxl`) and `.pdf` (`reportlab`) report downloads |
+| `GET/POST /api/branches`, `/api/users`, `/api/devices`, `/api/devices/<id>/revoke`, `/api/activity-logs` | Admin only (`403` otherwise) | Multi-branch governance, revocable API keys, audit log viewer |
+
+---
+
+## Security
+
+- **Password Hashing:** `bcrypt` via `Flask-Bcrypt` (`central_server/app/security.py`).
+- **Dual Auth + CSRF:** HTTP-only `SameSite=Lax` session cookies validated with `X-CSRF-Token` on state-changing requests, plus HS256 JWT support for API clients.
+- **Rate-Limited Login:** Sliding-window limiter blocks repeated failed logins (`429 Too Many Requests` with `Retry-After`).
+- **Branch Isolation & RBAC:** Non-admin staff accounts are restricted to their assigned `branch_id` at the query and route level (`403 Forbidden` on cross-branch or admin requests).
+- **Revocable Per-Device API Keys:** Keys are stored as SHA-256 hashes (`devices.api_key_hash`) and can be revoked immediately by Admin.
+- **Audit Trail & SQL Safety:** Parameterized SQLAlchemy queries everywhere; `activity_log` records user/branch/timestamp and old/new JSON snapshots for creates, updates, deletes, stock deltas, and key revocations.
+
+---
+
+## Running Automated Tests
+
+Run both the existing POS unit tests and the new offline-to-online sync + central server integration tests:
+
+```bash
+# 1. Existing POS tests (19 tests)
+python -m unittest discover -s tests -p "test_*.py" -v
+
+# 2. Central Server + Offline-to-Online Sync tests (3 E2E test suites)
+python -m unittest discover -s central_server/tests -p "test_*.py" -v
+```
+
+---
+
+## Production Deployment
+
+1. **Configure Environment:** Copy `central_server/.env.example` to `central_server/.env` and set strong random `SECRET_KEY`, `JWT_SECRET_KEY`, `DATABASE_URL` (PostgreSQL), `INITIAL_ADMIN_PASSWORD`, `SESSION_COOKIE_SECURE=true`, and `FORCE_HTTPS=true`.
+2. **Nginx & Let's Encrypt SSL (VPS):** Set your domain in `central_server/deploy/nginx.conf`, obtain certificates via Certbot (`certbot certonly --standalone -d pos.yourdomain.com`), and start the stack:
+   ```bash
+   cd central_server
+   docker compose -f docker-compose.prod.yml up -d --build
+   ```
+3. **Render / Railway:** Provision a managed PostgreSQL database, deploy `central_server/Dockerfile` (or Gunicorn command `gunicorn -w 4 -k gthread --threads 4 -b 0.0.0.0:$PORT central_server.wsgi:app`), and set the `.env` variables in the dashboard.
+4. **PostgreSQL Backups:** Schedule `central_server/deploy/backup_postgres.sh` via cron (`0 2 * * *`) for automated daily compressed `pg_dump` backups with 30-day retention.
+
+---
+
+## License
 
 All rights reserved © **Bereeze Footwear Fancy**.
