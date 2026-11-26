@@ -30,3 +30,8 @@ bin/
 .idea/
 .classpath
 .project
+
+# Secrets & Branch Sync Config
+.env
+central_server/.env
+config/sync_config.json

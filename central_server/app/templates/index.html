@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bereeze Footwear — Central Multi-Branch Admin</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <!-- Login Screen -->
+  <div id="login-screen" class="auth-overlay">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-badge">BF</div>
+        <h1>Bereeze Central POS</h1>
+        <p>Multi-Branch Sales, Stock &amp; Audit Dashboard</p>
+      </div>
+      <form id="login-form" autocomplete="on">
+        <label for="login-username">Username</label>
+        <input id="login-username" type="text" required placeholder="Enter username" autocomplete="username" />
+        <label for="login-password">Password</label>
+        <input id="login-password" type="password" required placeholder="Enter password" autocomplete="current-password" />
+        <div id="login-error" class="alert-error hidden"></div>
+        <button type="submit" class="btn btn-primary btn-full">Sign In</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main Dashboard Shell -->
+  <div id="app-shell" class="app-shell hidden">
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
+
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-badge">BF</div>
+        <div>
+          <div class="brand-title">Bereeze HQ</div>
+          <div class="brand-sub">Central Cloud POS</div>
+        </div>
+      </div>
+
+      <nav class="nav-menu">
+        <button class="nav-btn active" data-tab="dashboard">Dashboard</button>
+        <button class="nav-btn" data-tab="bills">Bills &amp; Sales</button>
+        <button class="nav-btn" data-tab="stock">Stock &amp; Inventory</button>
+        <button class="nav-btn" data-tab="customers">Customers</button>
+        <button class="nav-btn admin-only hidden" data-tab="branches">Branches &amp; API Keys</button>
+        <button class="nav-btn admin-only hidden" data-tab="users">Users &amp; Roles</button>
+        <button class="nav-btn admin-only hidden" data-tab="activity">Activity Logs</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-card">
+          <div id="sidebar-user-name" class="user-name">-</div>
+          <div id="sidebar-user-meta" class="user-meta">-</div>
+        </div>
+        <button id="btn-logout" class="btn btn-outline btn-full">Sign Out</button>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <!-- Top Header -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="btn-menu-toggle" class="menu-toggle" aria-label="Toggle Menu">&#9776;</button>
+          <h2 id="page-title">Dashboard</h2>
+        </div>
+        <div class="topbar-right">
+          <span id="live-pill" class="live-pill">Connecting...</span>
+          <a id="btn-export-excel" class="btn btn-sm btn-emerald" href="#">Export Excel</a>
+          <a id="btn-export-pdf" class="btn btn-sm btn-slate" href="#">Export PDF</a>
+        </div>
+      </header>
+
+      <!-- Global Filter Bar -->
+      <section class="filter-bar">
+        <div class="filter-group">
+          <label for="filter-branch">Branch</label>
+          <select id="filter-branch">
+            <option value="">All Branches</option>
+          </select>
+        </div>
+        <div class="filter-group">
+          <label for="filter-start">From</label>
+          <input id="filter-start" type="date" />
+        </div>
+        <div class="filter-group">
+          <label for="filter-end">To</label>
+          <input id="filter-end" type="date" />
+        </div>
+        <div class="filter-group">
+          <label for="filter-user">Staff</label>
+          <select id="filter-user">
+            <option value="">All Staff</option>
+          </select>
+        </div>
+        <div class="filter-group filter-search">
+          <label for="filter-search">Global Search</label>
+          <input id="filter-search" type="search" placeholder="Bill no., customer, phone, item..." />
+        </div>
+        <div class="filter-actions">
+          <button id="btn-apply-filters" class="btn btn-primary btn-sm">Apply</button>
+          <button id="btn-reset-filters" class="btn btn-outline btn-sm">Reset</button>
+        </div>
+      </section>
+
+      <!-- TAB 1: Dashboard -->
+      <section id="tab-dashboard" class="tab-panel">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label">Today's Sales</span>
+            <strong id="kpi-today-sales" class="kpi-value">₹ 0.00</strong>
+            <small id="kpi-today-bills" class="kpi-sub">0 bills today</small>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Filtered Revenue</span>
+            <strong id="kpi-period-sales" class="kpi-value">₹ 0.00</strong>
+            <small id="kpi-period-bills" class="kpi-sub">0 completed bills</small>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Expenses (Period)</span>
+            <strong id="kpi-expenses" class="kpi-value text-danger">₹ 0.00</strong>
+            <small class="kpi-sub">Shop outflow</small>
+          </div>
+          <div class="kpi-card">
+            <span class="kpi-label">Low Stock Alerts</span>
+            <strong id="kpi-low-stock" class="kpi-value text-amber">0</strong>
+            <small id="kpi-customers" class="kpi-sub">0 customers</small>
+          </div>
+        </div>
+
+        <div class="charts-grid">
+          <div class="card chart-card">
+            <h3>Daily Revenue Trend</h3>
+            <div class="chart-wrap"><canvas id="chart-daily-trend"></canvas></div>
+          </div>
+          <div class="card chart-card">
+            <h3>Sales by Branch</h3>
+            <div class="chart-wrap"><canvas id="chart-branch-sales"></canvas></div>
+          </div>
+          <div class="card chart-card">
+            <h3>Payment Modes</h3>
+            <div class="chart-wrap"><canvas id="chart-payment-modes"></canvas></div>
+          </div>
+        </div>
+
+        <div class="two-col-grid">
+          <div class="card">
+            <h3>Totals Per Branch</h3>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Code</th><th>Branch</th><th>Today</th><th>Period Total</th><th>Bills</th></tr>
+                </thead>
+                <tbody id="tbl-branch-totals"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Top Selling Items</h3>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Code</th><th>Item</th><th>Qty Sold</th><th>Revenue</th></tr>
+                </thead>
+                <tbody id="tbl-top-items"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="two-col-grid">
+          <div class="card">
+            <h3>Low Stock Alerts</h3>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Branch</th><th>Code</th><th>Item</th><th>Stock</th><th>Reorder</th></tr>
+                </thead>
+                <tbody id="tbl-low-stock"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Recent Bills</h3>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Branch</th><th>Bill No</th><th>Customer</th><th>Total</th><th>Mode</th></tr>
+                </thead>
+                <tbody id="tbl-recent-bills"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: Bills & Sales -->
+      <section id="tab-bills" class="tab-panel hidden">
+        <div class="card">
+          <div class="card-head">
+            <h3>All Bills &amp; Sales</h3>
+            <span id="bills-total-label" class="muted">0 records</span>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table sortable" data-tab="bills">
+              <thead>
+                <tr>
+                  <th>Branch</th>
+                  <th data-sort="bill_number">Bill No &#8597;</th>
+                  <th data-sort="bill_date">Date &#8597;</th>
+                  <th data-sort="customer_name">Customer &#8597;</th>
+                  <th>Phone</th>
+                  <th>Mode</th>
+                  <th data-sort="total_amount">Total &#8597;</th>
+                  <th data-sort="status">Status &#8597;</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="tbl-bills"></tbody>
+            </table>
+          </div>
+          <div id="pager-bills" class="pagination"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: Stock & Inventory -->
+      <section id="tab-stock" class="tab-panel hidden">
+        <div class="card">
+          <div class="card-head">
+            <h3>Branch Stock &amp; Inventory</h3>
+            <label class="inline-check">
+              <input id="chk-low-stock" type="checkbox" /> Low Stock Only
+            </label>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table sortable" data-tab="stock">
+              <thead>
+                <tr>
+                  <th>Branch</th>
+                  <th data-sort="item_code">Code &#8597;</th>
+                  <th data-sort="item_name">Item Name &#8597;</th>
+                  <th data-sort="category">Category &#8597;</th>
+                  <th>Cost</th>
+                  <th data-sort="selling_price">Price &#8597;</th>
+                  <th data-sort="stock_quantity">Stock &#8597;</th>
+                  <th>Reorder</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="tbl-stock"></tbody>
+            </table>
+          </div>
+          <div id="pager-stock" class="pagination"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: Customers -->
+      <section id="tab-customers" class="tab-panel hidden">
+        <div class="card">
+          <div class="card-head">
+            <h3>Customers Directory</h3>
+            <span id="customers-total-label" class="muted">0 records</span>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table sortable" data-tab="customers">
+              <thead>
+                <tr>
+                  <th>Branch</th>
+                  <th>Code</th>
+                  <th data-sort="customer_name">Name &#8597;</th>
+                  <th>Phone</th>
+                  <th>City</th>
+                  <th data-sort="loyalty_points">Loyalty Pts &#8597;</th>
+                  <th data-sort="outstanding_amount">Outstanding &#8597;</th>
+                </tr>
+              </thead>
+              <tbody id="tbl-customers"></tbody>
+            </table>
+          </div>
+          <div id="pager-customers" class="pagination"></div>
+        </div>
+      </section>
+
+      <!-- TAB 5 (Admin): Branches & Devices -->
+      <section id="tab-branches" class="tab-panel hidden">
+        <div class="two-col-grid">
+          <div class="card">
+            <h3>Register New Branch</h3>
+            <form id="form-new-branch" class="stack-form">
+              <input id="new-branch-code" type="text" placeholder="Branch Code (e.g. BR-002)" required />
+              <input id="new-branch-name" type="text" placeholder="Branch Name (e.g. City Mall Shop)" required />
+              <input id="new-branch-phone" type="text" placeholder="Phone" />
+              <input id="new-branch-address" type="text" placeholder="Address" />
+              <button type="submit" class="btn btn-primary btn-sm">Create Branch</button>
+            </form>
+            <h3 style="margin-top: 1.25rem;">Branches</h3>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead><tr><th>Code</th><th>Name</th><th>Phone</th><th>Status</th></tr></thead>
+                <tbody id="tbl-branches"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Issue / Revoke Device API Keys</h3>
+            <form id="form-new-device" class="stack-form">
+              <select id="new-device-branch" required></select>
+              <input id="new-device-name" type="text" placeholder="POS Terminal Name (e.g. Counter-1)" required />
+              <button type="submit" class="btn btn-emerald btn-sm">Generate Device API Key</button>
+            </form>
+            <div id="new-api-key-box" class="key-reveal hidden"></div>
+            <h3 style="margin-top: 1.25rem;">Registered POS Devices</h3>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead><tr><th>Branch</th><th>Device</th><th>Prefix</th><th>Last Seen</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody id="tbl-devices"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 6 (Admin): Users -->
+      <section id="tab-users" class="tab-panel hidden">
+        <div class="two-col-grid">
+          <div class="card">
+            <h3>Create Web User</h3>
+            <form id="form-new-user" class="stack-form">
+              <input id="new-user-username" type="text" placeholder="Username" required />
+              <input id="new-user-fullname" type="text" placeholder="Full Name" required />
+              <input id="new-user-password" type="password" placeholder="Password (min 6 chars)" required />
+              <select id="new-user-role">
+                <option value="MANAGER">MANAGER (Branch)</option>
+                <option value="STAFF">STAFF (Branch)</option>
+                <option value="CASHIER">CASHIER (Branch)</option>
+                <option value="ADMIN">ADMIN (All Branches)</option>
+              </select>
+              <select id="new-user-branch"></select>
+              <button type="submit" class="btn btn-primary btn-sm">Create User</button>
+            </form>
+          </div>
+          <div class="card">
+            <h3>Web Users</h3>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Branch</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody id="tbl-users"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 7 (Admin): Activity Logs -->
+      <section id="tab-activity" class="tab-panel hidden">
+        <div class="card">
+          <div class="card-head">
+            <h3>Audit &amp; Activity Logs</h3>
+            <button id="btn-refresh-logs" class="btn btn-outline btn-sm">Refresh</button>
+          </div>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr><th>Time (UTC)</th><th>Branch</th><th>Actor</th><th>Action</th><th>Entity</th><th>Old / New Values</th></tr>
+              </thead>
+              <tbody id="tbl-activity"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Bill Detail Modal -->
+  <div id="bill-modal" class="modal hidden">
+    <div class="modal-dialog">
+      <div class="modal-head">
+        <h3 id="modal-bill-title">Bill Detail</h3>
+        <button id="btn-close-bill-modal" class="btn btn-outline btn-sm">Close</button>
+      </div>
+      <div id="modal-bill-body"></div>
+    </div>
+  </div>
+
+  <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+</body>
+</html>

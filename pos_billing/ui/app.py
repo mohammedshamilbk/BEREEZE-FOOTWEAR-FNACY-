@@ -345,6 +345,12 @@ class MainPage(tk.Frame):
         tk.Label(user_badge, text=f"👤 {self.user.full_name}  [{self.user.role}]",
                  font=FONT_SMALL, fg=WHITE, bg=PRIMARY).pack()
 
+        try:
+            from pos_billing.sync_client.status_widget import SyncStatusWidget
+            SyncStatusWidget(top).pack(side=tk.RIGHT, padx=4, pady=14)
+        except Exception:
+            pass
+
         body = tk.Frame(self, bg=APP_BG)
         body.pack(fill=tk.BOTH, expand=True)
 

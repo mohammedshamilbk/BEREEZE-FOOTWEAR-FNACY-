@@ -103,6 +103,12 @@ class MainFrame(tk.Toplevel):
             font=SMALL_FONT, bg=PRIMARY_COLOR, fg="#E0F2F1",
         ).pack(side=tk.RIGHT, padx=6)
 
+        try:
+            from ..sync_client.status_widget import SyncStatusWidget
+            SyncStatusWidget(topbar).pack(side=tk.RIGHT, padx=6, pady=12)
+        except Exception:
+            pass
+
         # Body row (sidebar + content)
         body = tk.Frame(self, bg=APP_BACKGROUND)
         body.pack(fill=tk.BOTH, expand=True)

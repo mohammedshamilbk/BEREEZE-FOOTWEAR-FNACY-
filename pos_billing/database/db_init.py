@@ -255,6 +255,11 @@ def initialize_database() -> None:
         conn.executescript(_SCHEMA_SQLITE)
         conn.executescript(_SEED_SQL)
         conn.commit()
+        try:
+            from ..sync_client.migrations import run_sync_migrations
+            run_sync_migrations(conn)
+        except Exception as sync_exc:
+            logger.warning("Sync schema migration warning: %s", sync_exc)
         logger.info("Database initialised successfully.")
     except Exception as exc:
         logger.error("Database initialisation failed: %s", exc)

@@ -110,7 +110,18 @@ def save_user(user: User) -> bool:
             (user.username, user.password, user.full_name, user.role,
              user.email, user.phone, user.status, user.daily_sales_target),
         )
+        new_id = cur.lastrowid
+        try:
+            from ..sync_client.dao_hooks import hook_row_saved, notify_sync_worker
+            hook_row_saved(cur, "user", "userId", new_id)
+        except Exception:
+            pass
         conn.commit()
+        try:
+            from ..sync_client.dao_hooks import notify_sync_worker
+            notify_sync_worker()
+        except Exception:
+            pass
         return True
     except Exception as exc:
         logger.error("save_user error: %s", exc)
@@ -188,6 +199,15 @@ def save_customer(customer: Customer) -> bool:
     conn = get_connection()
     try:
         cur = conn.cursor()
+        prev_row = None
+        try:
+            from ..sync_client.dao_hooks import fetch_existing_row
+            prev_row = fetch_existing_row(
+                cur, "customer", "customerId", customer.customer_id or None,
+                alt_col="customerCode", alt_val=customer.customer_code
+            )
+        except Exception:
+            pass
         cur.execute(
             """INSERT OR REPLACE INTO customer
                (customerId, customerCode, customerName, phone, email,
@@ -200,9 +220,25 @@ def save_customer(customer: Customer) -> bool:
              customer.outstanding_amount, customer.customer_type,
              customer.loyalty_points, customer.status),
         )
+        inserted_id = customer.customer_id or cur.lastrowid
+        try:
+            from ..sync_client.dao_hooks import hook_row_saved
+            hook_row_saved(
+                cur, "customer", "customerId", inserted_id,
+                preserved_uuid=prev_row.get("uuid") if prev_row else None,
+                preserved_created_col="registrationDate",
+                preserved_created_val=prev_row.get("registrationDate") if prev_row else None,
+            )
+        except Exception:
+            pass
         conn.commit()
         if customer.customer_id == 0:
-            customer.customer_id = cur.lastrowid
+            customer.customer_id = inserted_id
+        try:
+            from ..sync_client.dao_hooks import notify_sync_worker
+            notify_sync_worker()
+        except Exception:
+            pass
         return True
     except Exception as exc:
         logger.error("save_customer error: %s", exc)
@@ -220,7 +256,17 @@ def update_customer_loyalty(customer_id: int, loyalty_points: float,
             "UPDATE customer SET loyaltyPoints=?, lastPurchaseDate=? WHERE customerId=?",
             (loyalty_points, last_purchase_date, customer_id),
         )
+        try:
+            from ..sync_client.dao_hooks import hook_row_saved
+            hook_row_saved(cur, "customer", "customerId", customer_id)
+        except Exception:
+            pass
         conn.commit()
+        try:
+            from ..sync_client.dao_hooks import notify_sync_worker
+            notify_sync_worker()
+        except Exception:
+            pass
         return True
     except Exception as exc:
         logger.error("update_customer_loyalty error: %s", exc)
@@ -298,6 +344,15 @@ def save_item(item: ItemMaster) -> bool:
     conn = get_connection()
     try:
         cur = conn.cursor()
+        prev_row = None
+        try:
+            from ..sync_client.dao_hooks import fetch_existing_row
+            prev_row = fetch_existing_row(
+                cur, "item_master", "itemId", item.item_id or None,
+                alt_col="itemCode", alt_val=item.item_code
+            )
+        except Exception:
+            pass
         cur.execute(
             """INSERT OR REPLACE INTO item_master
                (itemId, itemCode, itemName, category, manufacturer,
@@ -309,9 +364,20 @@ def save_item(item: ItemMaster) -> bool:
              item.selling_price, item.barcode, item.stock_quantity,
              item.reorder_level, item.size, item.color, item.material, item.status),
         )
+        inserted_id = item.item_id or cur.lastrowid
+        try:
+            from ..sync_client.dao_hooks import hook_item_saved
+            hook_item_saved(cur, inserted_id, prev_row)
+        except Exception:
+            pass
         conn.commit()
         if item.item_id == 0:
-            item.item_id = cur.lastrowid
+            item.item_id = inserted_id
+        try:
+            from ..sync_client.dao_hooks import notify_sync_worker
+            notify_sync_worker()
+        except Exception:
+            pass
         return True
     except Exception as exc:
         logger.error("save_item error: %s", exc)
@@ -324,11 +390,28 @@ def update_stock(item_id: int, new_quantity: int) -> bool:
     conn = get_connection()
     try:
         cur = conn.cursor()
+        old_qty = None
+        try:
+            row = cur.execute("SELECT stockQuantity FROM item_master WHERE itemId=?", (item_id,)).fetchone()
+            if row is not None:
+                old_qty = int(row[0])
+        except Exception:
+            old_qty = None
         cur.execute(
             "UPDATE item_master SET stockQuantity=?, modifiedDate=datetime('now') WHERE itemId=?",
             (new_quantity, item_id),
         )
+        try:
+            from ..sync_client.dao_hooks import hook_stock_updated
+            hook_stock_updated(cur, item_id, old_qty, new_quantity)
+        except Exception:
+            pass
         conn.commit()
+        try:
+            from ..sync_client.dao_hooks import notify_sync_worker
+            notify_sync_worker()
+        except Exception:
+            pass
         return True
     except Exception as exc:
         logger.error("update_stock error: %s", exc)
@@ -389,8 +472,18 @@ def save_bill(bill: Bill) -> bool:
                 (bill.bill_id, item.item_id, item.item_code, item.item_name,
                  item.quantity, item.unit_price, item.discount, item.total_amount),
             )
+        try:
+            from ..sync_client.dao_hooks import hook_bill_saved
+            hook_bill_saved(cur, bill.bill_id)
+        except Exception:
+            pass
         conn.commit()
         _auto_save("save_bill", force_db=True)
+        try:
+            from ..sync_client.dao_hooks import notify_sync_worker
+            notify_sync_worker()
+        except Exception:
+            pass
         return True
     except Exception as exc:
         logger.error("save_bill error: %s", exc)
@@ -498,8 +591,20 @@ def update_bill_status(bill_number: str, status: str) -> bool:
     try:
         cur = conn.cursor()
         cur.execute("UPDATE bill SET status=? WHERE billNumber=?", (status, bill_number))
+        try:
+            row = cur.execute("SELECT billId FROM bill WHERE billNumber=?", (bill_number,)).fetchone()
+            if row:
+                from ..sync_client.dao_hooks import hook_bill_saved
+                hook_bill_saved(cur, int(row[0]))
+        except Exception:
+            pass
         conn.commit()
         _auto_save("update_bill_status", force_db=True)
+        try:
+            from ..sync_client.dao_hooks import notify_sync_worker
+            notify_sync_worker()
+        except Exception:
+            pass
         return True
     except Exception as exc:
         logger.error("update_bill_status error: %s", exc)
@@ -559,6 +664,15 @@ def save_supplier(supplier: Supplier) -> bool:
     conn = get_connection()
     try:
         cur = conn.cursor()
+        prev_row = None
+        try:
+            from ..sync_client.dao_hooks import fetch_existing_row
+            prev_row = fetch_existing_row(
+                cur, "supplier", "supplierId", supplier.supplier_id or None,
+                alt_col="supplierCode", alt_val=supplier.supplier_code
+            )
+        except Exception:
+            pass
         cur.execute(
             """INSERT OR REPLACE INTO supplier
                (supplierId, supplierCode, supplierName, phone, email,
@@ -569,9 +683,25 @@ def save_supplier(supplier: Supplier) -> bool:
              supplier.state, supplier.tax_regn, supplier.gstin,
              supplier.outstanding_balance, supplier.status),
         )
+        inserted_id = supplier.supplier_id or cur.lastrowid
+        try:
+            from ..sync_client.dao_hooks import hook_row_saved
+            hook_row_saved(
+                cur, "supplier", "supplierId", inserted_id,
+                preserved_uuid=prev_row.get("uuid") if prev_row else None,
+                preserved_created_col="createdDate",
+                preserved_created_val=prev_row.get("createdDate") if prev_row else None,
+            )
+        except Exception:
+            pass
         conn.commit()
         if supplier.supplier_id == 0:
-            supplier.supplier_id = cur.lastrowid
+            supplier.supplier_id = inserted_id
+        try:
+            from ..sync_client.dao_hooks import notify_sync_worker
+            notify_sync_worker()
+        except Exception:
+            pass
         return True
     except Exception as exc:
         logger.error("save_supplier error: %s", exc)
@@ -607,6 +737,7 @@ def save_purchase_bill(bill_number: str, supplier_id: int, total_amount: float,
                 (balance_due, supplier_id),
             )
 
+        pay_id = 0
         # If any amount was paid right now, record it in purchase_payment table
         if paid_amount > 0:
             try:
@@ -618,8 +749,24 @@ def save_purchase_bill(bill_number: str, supplier_id: int, total_amount: float,
                    VALUES (?, ?, ?, ?, ?)""",
                 (bill_id, supplier_id, paid_amount, "CASH", f"Initial payment for bill {bill_number}"),
             )
+            pay_id = cur.lastrowid
+
+        try:
+            from ..sync_client.dao_hooks import hook_row_saved
+            hook_row_saved(cur, "purchase_bill", "purchase_bill_id", bill_id)
+            if balance_due > 0:
+                hook_row_saved(cur, "supplier", "supplierId", supplier_id)
+            if pay_id:
+                hook_row_saved(cur, "purchase_payment", "payment_id", pay_id)
+        except Exception:
+            pass
 
         conn.commit()
+        try:
+            from ..sync_client.dao_hooks import notify_sync_worker
+            notify_sync_worker()
+        except Exception:
+            pass
         return True
     except Exception as exc:
         logger.error("save_purchase_bill error: %s", exc)
@@ -643,6 +790,7 @@ def record_supplier_payment(supplier_id: int, amount: float, payment_mode: str,
                VALUES (?, ?, ?, ?, ?)""",
             (purchase_bill_id, supplier_id, amount, payment_mode, reference_note),
         )
+        pay_id = cur.lastrowid
 
         cur.execute(
             """UPDATE supplier
@@ -664,7 +812,21 @@ def record_supplier_payment(supplier_id: int, amount: float, payment_mode: str,
                 (amount, amount, amount, amount, purchase_bill_id),
             )
 
+        try:
+            from ..sync_client.dao_hooks import hook_row_saved
+            hook_row_saved(cur, "purchase_payment", "payment_id", pay_id)
+            hook_row_saved(cur, "supplier", "supplierId", supplier_id)
+            if purchase_bill_id > 0:
+                hook_row_saved(cur, "purchase_bill", "purchase_bill_id", purchase_bill_id)
+        except Exception:
+            pass
+
         conn.commit()
+        try:
+            from ..sync_client.dao_hooks import notify_sync_worker
+            notify_sync_worker()
+        except Exception:
+            pass
         return True
     except Exception as exc:
         logger.error("record_supplier_payment error: %s", exc)
@@ -912,8 +1074,18 @@ def save_expense(expense: Expense) -> None:
                   expense.created_date or datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
             if hasattr(cur, "lastrowid"):
                 expense.expense_id = cur.lastrowid
+        try:
+            from ..sync_client.dao_hooks import hook_row_saved
+            hook_row_saved(cur, "expense", "expense_id", expense.expense_id)
+        except Exception:
+            pass
         conn.commit()
         _auto_save("save_expense")
+        try:
+            from ..sync_client.dao_hooks import notify_sync_worker
+            notify_sync_worker()
+        except Exception:
+            pass
     finally:
         close_connection(conn)
 
@@ -934,9 +1106,19 @@ def delete_expense(expense_id: int) -> None:
                 created_date TEXT DEFAULT CURRENT_TIMESTAMP
             )
         """)
+        try:
+            from ..sync_client.dao_hooks import hook_row_deleted
+            hook_row_deleted(cur, "expense", "expense_id", expense_id)
+        except Exception:
+            pass
         cur.execute("DELETE FROM expense WHERE expense_id = ?", (expense_id,))
         conn.commit()
         _auto_save("delete_expense")
+        try:
+            from ..sync_client.dao_hooks import notify_sync_worker
+            notify_sync_worker()
+        except Exception:
+            pass
     finally:
         close_connection(conn)
 
@@ -1153,7 +1335,19 @@ class GameSessionDAO:
                 WHERE station_id = ?
             """, (session_id, station_id))
 
+            try:
+                from ..sync_client.dao_hooks import hook_row_saved
+                hook_row_saved(cur, "game_session", "session_id", session_id)
+                hook_row_saved(cur, "game_station", "station_id", station_id)
+            except Exception:
+                pass
+
             conn.commit()
+            try:
+                from ..sync_client.dao_hooks import notify_sync_worker
+                notify_sync_worker()
+            except Exception:
+                pass
             return {
                 "session_id": session_id,
                 "station_id": station_id,
@@ -1200,7 +1394,19 @@ class GameSessionDAO:
                 WHERE station_id = ?
             """, (row["station_id"],))
 
+            try:
+                from ..sync_client.dao_hooks import hook_row_saved
+                hook_row_saved(cur, "game_session", "session_id", session_id)
+                hook_row_saved(cur, "game_station", "station_id", row["station_id"])
+            except Exception:
+                pass
+
             conn.commit()
+            try:
+                from ..sync_client.dao_hooks import notify_sync_worker
+                notify_sync_worker()
+            except Exception:
+                pass
             return {
                 "session_id": session_id,
                 "station_id": row["station_id"],
@@ -1271,8 +1477,18 @@ class UserDAO:
         conn = get_connection()
         try:
             cur = conn.cursor()
+            try:
+                from ..sync_client.dao_hooks import hook_row_deleted
+                hook_row_deleted(cur, "user", "userId", user_id)
+            except Exception:
+                pass
             cur.execute("DELETE FROM user WHERE userId=?", (user_id,))
             conn.commit()
+            try:
+                from ..sync_client.dao_hooks import notify_sync_worker
+                notify_sync_worker()
+            except Exception:
+                pass
             return True
         finally:
             close_connection(conn)
@@ -1441,8 +1657,19 @@ class ExpenseDAO:
                 INSERT INTO expense (expense_date, category, description, amount, payment_mode, user_id)
                 VALUES (?, ?, ?, ?, ?, ?)
             """, (expense.expense_date, expense.category, expense.description, expense.amount, expense.payment_mode, expense.user_id))
+            new_id = cur.lastrowid
+            try:
+                from ..sync_client.dao_hooks import hook_row_saved
+                hook_row_saved(cur, "expense", "expense_id", new_id)
+            except Exception:
+                pass
             conn.commit()
-            return cur.lastrowid
+            try:
+                from ..sync_client.dao_hooks import notify_sync_worker
+                notify_sync_worker()
+            except Exception:
+                pass
+            return new_id
         finally:
             close_connection(conn)
 
