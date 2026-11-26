@@ -1,16 +1,21 @@
 # ============================================================
-# pos_billing/main.py  (POSBillingSystem.java → Python)
+# pos_billing/main.py  (Web Mode Entry Point)
 # ============================================================
 """
 Application entry point.
 
-Mirrors the Java main() in POSBillingSystem.java:
-  1. Initialise the database (create tables + seed data).
-  2. Open the Login window.
+Default mode launches the FastAPI + Web UI server (Bereeze Footwear Fancy Web POS)
+and opens it in the default web browser.
+Pass ``--desktop`` to launch the legacy Tkinter desktop UI instead.
 """
 
+import argparse
 import logging
+import os
 import sys
+import threading
+import time
+import webbrowser
 from pathlib import Path
 
 # Ensure project root directory is in sys.path so 'pos_billing' package imports resolve correctly
@@ -30,33 +35,91 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-def main() -> None:
-    """Initialise the database and launch the POS system UI."""
-    logger.info("Starting Bereeze Footwear POS Billing System…")
+def _open_browser_later(url: str, delay: float = 1.2) -> None:
+    """Open the web POS in the user's browser shortly after server boot."""
+    def _worker() -> None:
+        time.sleep(delay)
+        try:
+            webbrowser.open(url)
+        except Exception as exc:
+            logger.debug("Could not auto-open browser: %s", exc)
 
-    # 1. Init database
+    threading.Thread(target=_worker, daemon=True).start()
+
+
+def launch_web(host: str = "0.0.0.0", port: int = 8000, open_browser: bool = True, reload: bool = False) -> None:
+    """Initialise the database and start the FastAPI web POS server."""
+    import uvicorn
+
+    try:
+        from pos_billing.utils.path_manager import ensure_directories_exist
+        ensure_directories_exist()
+    except Exception as exc:
+        logger.warning("Directory check skipped: %s", exc)
+
     try:
         from pos_billing.database.db_init import initialize_database
         initialize_database()
         logger.info("Database ready.")
     except Exception as exc:
         logger.error("Database initialisation failed: %s", exc)
-        # Continue anyway – the app may still work in offline / in-memory mode
 
-    # 2. Launch UI
+    display_host = "127.0.0.1" if host in ("0.0.0.0", "::") else host
+    url = f"http://{display_host}:{port}"
+    logger.info("Launching Bereeze Footwear Fancy Web POS at %s", url)
+
+    if open_browser:
+        _open_browser_later(url)
+
+    uvicorn.run(
+        "pos_billing.backend.app:app",
+        host=host,
+        port=port,
+        reload=reload,
+        log_level="info",
+    )
+
+
+def launch_desktop() -> None:
+    """Launch the legacy Tkinter desktop UI."""
     try:
-        try:
-            import ctypes
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("bereeze.footwear.pos.1.0")
-        except Exception:
-            pass
-
-        from pos_billing.ui.login_frame import LoginFrame
-        app = LoginFrame()
-        app.mainloop()
+        from pos_billing.database.db_init import initialize_database
+        initialize_database()
     except Exception as exc:
-        logger.exception("Fatal error launching UI: %s", exc)
-        sys.exit(1)
+        logger.error("Database initialisation failed: %s", exc)
+
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("bereeze.footwear.pos.1.0")
+    except Exception:
+        pass
+
+    from pos_billing.ui.login_frame import LoginFrame
+    app = LoginFrame()
+    app.mainloop()
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Parse CLI options and launch Bereeze POS (Web mode by default)."""
+    parser = argparse.ArgumentParser(description="Bereeze Footwear Fancy POS System")
+    parser.add_argument("--host", default=os.getenv("HOST", "0.0.0.0"), help="Web server bind host (default: 0.0.0.0)")
+    parser.add_argument("--port", type=int, default=int(os.getenv("PORT", "8000")), help="Web server port (default: 8000)")
+    parser.add_argument("--no-browser", action="store_true", help="Do not automatically open the web browser")
+    parser.add_argument("--reload", action="store_true", help="Enable Uvicorn auto-reload for development")
+    parser.add_argument("--desktop", action="store_true", help="Launch legacy Tkinter desktop UI instead of Web UI")
+    args = parser.parse_args(argv)
+
+    logger.info("Starting Bereeze Footwear POS Billing System…")
+
+    if args.desktop:
+        launch_desktop()
+    else:
+        launch_web(
+            host=args.host,
+            port=args.port,
+            open_browser=not args.no_browser,
+            reload=args.reload,
+        )
 
 
 if __name__ == "__main__":
