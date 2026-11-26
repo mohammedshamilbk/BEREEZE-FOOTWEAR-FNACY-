@@ -1,0 +1,47 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: central_dashboard
+      POSTGRES_USER: bereeze
+      POSTGRES_PASSWORD: bereeze_secure_pass
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  web:
+    build: .
+    restart: unless-stopped
+    environment:
+      FLASK_ENV: production
+      SECRET_KEY: change-me-super-secret
+      JWT_SECRET_KEY: change-me-jwt-secret
+      DATABASE_URL: postgresql://bereeze:bereeze_secure_pass@db:5432/central_dashboard
+    ports:
+      - "5050:5050"
+    depends_on:
+      - db
+    command: >
+      sh -c "python seed.py && gunicorn wsgi:app
+             --worker-class eventlet -w 1
+             --bind 0.0.0.0:5050
+             --timeout 120 --log-level info"
+
+  nginx:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - web
+
+volumes:
+  pgdata:
