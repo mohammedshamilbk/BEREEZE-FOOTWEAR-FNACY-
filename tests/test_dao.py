@@ -2,7 +2,6 @@
 Unit tests for DAO operations and SQLite persistence.
 """
 
-import os
 import unittest
 from datetime import datetime
 

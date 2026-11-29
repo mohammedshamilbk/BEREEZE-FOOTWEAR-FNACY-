@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from typing import List, Optional
+from typing import Any, List, Optional
 
 from .connection import get_connection, close_connection
 from .models import User, Customer, ItemMaster, BillItem, Bill, Supplier, Expense
@@ -233,7 +233,7 @@ def save_customer(customer: Customer) -> bool:
             pass
         conn.commit()
         if customer.customer_id == 0:
-            customer.customer_id = inserted_id
+            customer.customer_id = int(inserted_id or 0)
         try:
             from ..sync_client.dao_hooks import notify_sync_worker
             notify_sync_worker()
@@ -372,7 +372,7 @@ def save_item(item: ItemMaster) -> bool:
             pass
         conn.commit()
         if item.item_id == 0:
-            item.item_id = inserted_id
+            item.item_id = int(inserted_id or 0)
         try:
             from ..sync_client.dao_hooks import notify_sync_worker
             notify_sync_worker()
@@ -462,7 +462,7 @@ def save_bill(bill: Bill) -> bool:
              bill.subtotal, bill.total_discount, bill.total_amount,
              bill.paid_amount, bill.payment_mode, bill.status, bill.remarks),
         )
-        bill.bill_id = cur.lastrowid
+        bill.bill_id = int(cur.lastrowid or 0)
 
         for item in bill.bill_items:
             cur.execute(
@@ -539,25 +539,36 @@ def get_all_bills(limit: int = 200) -> List[Bill]:
         close_connection(conn)
 
 
-def get_bill_by_number(bill_number: str) -> Optional[Bill]:
-    """Retrieve complete bill with items by bill number."""
+def get_bill_by_number(bill_number: str, voucher_type: Optional[str] = None, exact: bool = True) -> Optional[Bill]:
+    """Retrieve complete bill with items by exact or partial bill number."""
     conn = get_connection()
     try:
         cur = conn.cursor()
-        cur.execute(
-            """SELECT b.*, c.customerName
-               FROM bill b
-               LEFT JOIN customer c ON b.customerId = c.customerId
-               WHERE b.billNumber = ?""",
-            (bill_number,),
-        )
+        if exact:
+            query = """SELECT b.*, c.customerName
+                       FROM bill b
+                       LEFT JOIN customer c ON b.customerId = c.customerId
+                       WHERE b.billNumber = ?"""
+            params: list[Any] = [bill_number]
+        else:
+            query = """SELECT b.*, c.customerName
+                       FROM bill b
+                       LEFT JOIN customer c ON b.customerId = c.customerId
+                       WHERE b.billNumber LIKE ?"""
+            params = [f"%{bill_number.strip()}%"]
+
+        if voucher_type and voucher_type != "ALL":
+            query += " AND b.billType = ?"
+            params.append(voucher_type)
+
+        cur.execute(query, tuple(params))
         row = cur.fetchone()
         if not row:
             return None
         b = _row_to_bill(row)
         cur2 = conn.cursor()
         cur2.execute(
-            """SELECT bi.*, im.purchasePrice
+            """SELECT bi.*, im.purchasePrice, im.barcode, im.size, im.color, im.category
                FROM bill_item bi
                LEFT JOIN item_master im ON bi.itemId = im.itemId
                WHERE bi.billId = ?""",
@@ -576,6 +587,11 @@ def get_bill_by_number(bill_number: str) -> Optional[Bill]:
                 purchase_price=float(irow["purchasePrice"] or 0.0),
             )
             bi.total_amount = float(irow["totalAmount"])
+            # attach extra attributes dynamically for barcode printing
+            setattr(bi, "barcode", irow["barcode"] or irow["itemCode"])
+            setattr(bi, "size", irow["size"] or "")
+            setattr(bi, "color", irow["color"] or "")
+            setattr(bi, "category", irow["category"] or "")
             b.bill_items.append(bi)
         return b
     except Exception as exc:
@@ -696,7 +712,7 @@ def save_supplier(supplier: Supplier) -> bool:
             pass
         conn.commit()
         if supplier.supplier_id == 0:
-            supplier.supplier_id = inserted_id
+            supplier.supplier_id = int(inserted_id or 0)
         try:
             from ..sync_client.dao_hooks import notify_sync_worker
             notify_sync_worker()
@@ -885,55 +901,9 @@ def get_supplier_payments(supplier_id: int) -> List[dict]:
 # ═══════════════════════════════════════════════════════════════
 # BARCODE / VOUCHER SEARCH DAOs
 # ═══════════════════════════════════════════════════════════════
-def get_bill_by_number(bill_number: str, voucher_type: Optional[str] = None) -> Optional[Bill]:
+def search_bill_by_voucher(bill_number: str, voucher_type: Optional[str] = None) -> Optional[Bill]:
     """Retrieve a sales/return bill by exact or partial bill number, with items populated."""
-    conn = get_connection()
-    try:
-        cur = conn.cursor()
-        query = "SELECT b.*, c.customerName FROM bill b LEFT JOIN customer c ON b.customerId = c.customerId WHERE b.billNumber LIKE ?"
-        params: list = [f"%{bill_number.strip()}%"]
-        if voucher_type and voucher_type != "ALL":
-            query += " AND b.billType = ?"
-            params.append(voucher_type)
-        cur.execute(query, tuple(params))
-        row = cur.fetchone()
-        if not row:
-            return None
-        b = _row_to_bill(row)
-        
-        cur2 = conn.cursor()
-        cur2.execute(
-            """SELECT bi.*, im.purchasePrice, im.barcode, im.size, im.color, im.category
-               FROM bill_item bi
-               LEFT JOIN item_master im ON bi.itemId = im.itemId
-               WHERE bi.billId=?""",
-            (b.bill_id,),
-        )
-        for irow in cur2.fetchall():
-            bi = BillItem(
-                bill_item_id=irow["billItemId"],
-                bill_id=irow["billId"],
-                item_id=irow["itemId"],
-                item_code=irow["itemCode"],
-                item_name=irow["itemName"],
-                quantity=irow["quantity"],
-                unit_price=float(irow["unitPrice"]),
-                discount=float(irow["discount"] or 0),
-                purchase_price=float(irow["purchasePrice"] or 0.0),
-            )
-            bi.total_amount = float(irow["totalAmount"])
-            # attach extra attributes dynamically for barcode printing
-            setattr(bi, "barcode", irow["barcode"] or irow["itemCode"])
-            setattr(bi, "size", irow["size"] or "")
-            setattr(bi, "color", irow["color"] or "")
-            setattr(bi, "category", irow["category"] or "")
-            b.bill_items.append(bi)
-        return b
-    except Exception as exc:
-        logger.error("get_bill_by_number error: %s", exc)
-        return None
-    finally:
-        close_connection(conn)
+    return get_bill_by_number(bill_number, voucher_type=voucher_type, exact=False)
 
 
 def get_purchase_bill_with_items(bill_number: str) -> Optional[dict]:
@@ -985,7 +955,7 @@ def search_voucher_items(voucher_type: str, invoice_number: str) -> List[dict]:
     # 1. Search Sales / Sales Return Bills
     if v_type_upper in ("SALES", "SALES_RETURN", "ALL") or "SALES" in v_type_upper:
         target_type = None if v_type_upper == "ALL" else ("SALES_RETURN" if "RETURN" in v_type_upper else "SALES")
-        bill = get_bill_by_number(clean_no, target_type)
+        bill = search_bill_by_voucher(clean_no, target_type)
         if bill:
             for item in bill.bill_items:
                 results.append({
@@ -1073,7 +1043,7 @@ def save_expense(expense: Expense) -> None:
                   expense.amount, expense.payment_mode, expense.user_id,
                   expense.created_date or datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
             if hasattr(cur, "lastrowid"):
-                expense.expense_id = cur.lastrowid
+                expense.expense_id = int(cur.lastrowid or 0)
         try:
             from ..sync_client.dao_hooks import hook_row_saved
             hook_row_saved(cur, "expense", "expense_id", expense.expense_id)
@@ -1146,7 +1116,7 @@ def get_all_expenses() -> List[Expense]:
         close_connection(conn)
 
 
-def get_total_expenses(start_date: str = None, end_date: str = None, payment_mode: str = None) -> float:
+def get_total_expenses(start_date: Optional[str] = None, end_date: Optional[str] = None, payment_mode: Optional[str] = None) -> float:
     conn = get_connection()
     try:
         cur = conn.cursor()
@@ -1180,7 +1150,7 @@ def get_total_expenses(start_date: str = None, end_date: str = None, payment_mod
         close_connection(conn)
 
 
-def get_daily_sales_by_payment_mode(date_str: str = None) -> dict:
+def get_daily_sales_by_payment_mode(date_str: Optional[str] = None) -> dict:
     """Return dict with cash_sales, upi_sales, cash_expenses, upi_expenses, net_cash for a date (YYYY-MM-DD)."""
     if not date_str:
         date_str = datetime.now().strftime("%Y-%m-%d")
@@ -1311,7 +1281,7 @@ class GameSessionDAO:
         finally:
             close_connection(conn)
 
-    def start_session(self, station_id: int, customer_id: int, customer_name: str, rate_per_hour: float = None, user_id: int = 1) -> dict:
+    def start_session(self, station_id: int, customer_id: int, customer_name: str, rate_per_hour: Optional[float] = None, user_id: int = 1) -> Optional[dict]:
         conn = get_connection()
         try:
             cur = conn.cursor()
@@ -1360,7 +1330,7 @@ class GameSessionDAO:
         finally:
             close_connection(conn)
 
-    def end_session(self, session_id: int, payment_mode: str = "CASH", discount: float = 0.0) -> dict:
+    def end_session(self, session_id: int, payment_mode: str = "CASH", discount: float = 0.0) -> Optional[dict]:
         conn = get_connection()
         try:
             cur = conn.cursor()
@@ -1657,7 +1627,7 @@ class ExpenseDAO:
                 INSERT INTO expense (expense_date, category, description, amount, payment_mode, user_id)
                 VALUES (?, ?, ?, ?, ?, ?)
             """, (expense.expense_date, expense.category, expense.description, expense.amount, expense.payment_mode, expense.user_id))
-            new_id = cur.lastrowid
+            new_id = int(cur.lastrowid or 0)
             try:
                 from ..sync_client.dao_hooks import hook_row_saved
                 hook_row_saved(cur, "expense", "expense_id", new_id)

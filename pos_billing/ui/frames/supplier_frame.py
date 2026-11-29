@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import tkinter as tk
 from tkinter import messagebox, ttk
+from typing import Any
 
 from ...database import dao
 from ...database.models import Supplier, User
@@ -210,7 +211,7 @@ class SupplierDialog(tk.Toplevel):
                 self._entries[k].insert(0, v)
 
     def _save(self) -> None:
-        data = {k: e.get().strip() for k, e in self._entries.items()}
+        data: dict[str, Any] = {k: e.get().strip() for k, e in self._entries.items()}
         if not data["supplier_code"] or not data["supplier_name"]:
             messagebox.showerror("Validation", "Code and Name are required.", parent=self)
             return

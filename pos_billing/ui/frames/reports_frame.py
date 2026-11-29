@@ -465,11 +465,14 @@ class ReportsFrame(tk.Frame):
             ("📦 Inventory Value", "inventory"),
         ]
         for label, key in tabs_config:
+            def _make_tab_cmd(k: str):
+                return lambda: self._switch_tab(k)
+
             btn = tk.Button(
                 tab_bar, text=label, font=("Segoe UI", 10, "bold"), relief=tk.FLAT,
                 bg=PRIMARY_COLOR if key == self._current_tab else "#94A3B8",
                 fg="white", padx=14, pady=6, cursor="hand2",
-                command=lambda k=key: self._switch_tab(k),
+                command=_make_tab_cmd(key),
             )
             btn.pack(side=tk.LEFT, padx=3)
             self._tabs[key] = btn

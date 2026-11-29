@@ -16,8 +16,7 @@ import logging
 import os
 import urllib.parse
 import tkinter as tk
-from tkinter import ttk
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 if TYPE_CHECKING:
     from PIL import Image
@@ -145,6 +144,7 @@ def generate_upi_qr(
         w, h = img.size
         draw = ImageDraw.Draw(img)
         amt_str = f"₹ {amount_clean:,.0f}" if amount_clean == int(amount_clean) else f"₹ {amount_clean:,.2f}"
+        font: Any
         try:
             font = ImageFont.truetype("segoeui.ttf", max(18, int(w * 0.075)))
         except Exception:
@@ -214,7 +214,6 @@ def get_receipt_qr_image(
     Return QR Code image and label text based on payment mode for receipt preview and printing:
     For UPI or Split payments, returns dynamic QR with exact UPI amount locked in.
     """
-    from PIL import Image
     upi_id, _ = get_store_upi_id()
     pm_upper = str(payment_mode or "").strip().upper()
 
@@ -243,7 +242,7 @@ def get_receipt_qr_image(
 
 
 def show_live_upi_dialog(
-    parent: tk.Widget,
+    parent: Any,
     bill: Bill,
     custom_amount: Optional[float] = None,
     note: str = "",
@@ -253,7 +252,7 @@ def show_live_upi_dialog(
     Display an interactive modal popup with the merchant's official IndusInd QR code
     and pre-filled bill amount for instant customer scanning.
     """
-    from PIL import Image, ImageTk
+    from PIL import ImageTk
 
     target_amount = custom_amount if custom_amount is not None else bill.total_amount
     upi_id, payee_name = get_store_upi_id()
@@ -438,5 +437,5 @@ def show_live_upi_dialog(
     btn_close.pack(side=tk.RIGHT if on_complete_callback else tk.TOP, fill=tk.X, expand=not on_complete_callback)
 
     dlg.grab_set()
-    dlg.transient(parent)
+    dlg.transient(parent.winfo_toplevel() if hasattr(parent, "winfo_toplevel") else parent)
     dlg.focus_set()

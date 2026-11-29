@@ -5,8 +5,7 @@ Provides real-time station management, active session timers, check-in, check-ou
 and broadcasts live WebSocket updates.
 """
 
-from datetime import datetime
-from typing import Dict, List, Optional
+from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
 from pos_billing.backend.auth import require_staff
 from pos_billing.backend.schemas import (

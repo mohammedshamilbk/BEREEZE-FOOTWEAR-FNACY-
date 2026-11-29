@@ -15,17 +15,16 @@ from __future__ import annotations
 
 import os
 import tkinter as tk
-from tkinter import messagebox
 
 from ..database import dao
 from ..database.models import User
 from .constants import (
-    APP_BACKGROUND, APP_TITLE, BORDER_COLOR, DARK_COLOR,
-    DANGER_COLOR, HEADING_FONT, NORMAL_FONT, PRIMARY_COLOR,
+    APP_BACKGROUND, BORDER_COLOR,
+    DANGER_COLOR, NORMAL_FONT, PRIMARY_COLOR,
     SMALL_FONT, TEXT_ON_APP_BG, TEXT_ON_PRIMARY, TITLE_FONT,
 )
 from .widgets import (
-    create_button, create_danger_button, create_entry,
+    create_entry,
     create_label, create_password_entry, create_secondary_button,
     create_success_button, apply_app_icon, _ICON_PNG
 )
@@ -61,7 +60,7 @@ class LoginFrame(tk.Tk):
                 img_resized = img.resize((72, 72), Image.Resampling.LANCZOS)
                 photo = ImageTk.PhotoImage(img_resized)
                 lbl_logo = tk.Label(banner, image=photo, bg=PRIMARY_COLOR)
-                lbl_logo._photo = photo
+                setattr(lbl_logo, "_photo", photo)
                 lbl_logo.pack(pady=(16, 4))
                 logo_loaded = True
         except Exception:
@@ -96,12 +95,13 @@ class LoginFrame(tk.Tk):
         create_label(form, "Username:").pack(anchor=tk.W)
         self._username_entry = create_entry(form, width=32)
         self._username_entry.pack(fill=tk.X, pady=(2, 10))
-        self._username_entry.bind("<Return>", lambda _: self._password_entry.focus_set())
 
         # Password
         create_label(form, "Password:").pack(anchor=tk.W)
         self._password_entry = create_password_entry(form, width=32)
         self._password_entry.pack(fill=tk.X, pady=(2, 10))
+
+        self._username_entry.bind("<Return>", lambda _: self._password_entry.focus_set())
         self._password_entry.bind("<Return>", lambda _: self._handle_login())
 
         # Remember me

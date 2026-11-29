@@ -5,7 +5,7 @@ Users & Roles Management Router.
 
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
-from pos_billing.backend.auth import hash_password, require_admin, get_current_user
+from pos_billing.backend.auth import hash_password, require_admin
 from pos_billing.backend.schemas import UserCreate, UserOut, UserUpdate
 from pos_billing.database.dao import UserDAO
 from pos_billing.database.models import User
@@ -61,6 +61,11 @@ def create_user(payload: UserCreate, current_user: User = Depends(require_admin)
         )
 
     created = dao.find_by_username(payload.username)
+    if not created:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to retrieve created user record.",
+        )
     return UserOut(
         user_id=created.user_id,
         username=created.username,
@@ -102,6 +107,11 @@ def update_user(user_id: int, payload: UserUpdate, current_user: User = Depends(
 
     dao.update_user(user)
     updated = dao.find_by_id(user_id)
+    if not updated:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to retrieve updated user record.",
+        )
     return UserOut(
         user_id=updated.user_id,
         username=updated.username,

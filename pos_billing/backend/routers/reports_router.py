@@ -4,11 +4,8 @@ Financial Summaries, P&L Analysis, and Reports Router.
 Supports downloading day closing statement CSVs and multi-tab Excel workbooks.
 """
 
-import io
-from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from fastapi.responses import StreamingResponse
-from pos_billing.backend.auth import require_manager, require_staff
+from pos_billing.backend.auth import require_manager
 from pos_billing.database.dao import BillDAO, ExpenseDAO
 from pos_billing.database.models import User
 from pos_billing.utils.excel_exporter import generate_excel_report

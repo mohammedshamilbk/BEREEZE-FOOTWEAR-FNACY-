@@ -64,7 +64,7 @@ def main() -> None:
         root.mainloop()
     except Exception as exc:
         logger.exception("Fatal error launching Barcode Program UI: %s", exc)
-        if tk._default_root:
+        if getattr(tk, "_default_root", None):
             messagebox.showerror("Fatal Error", f"Could not launch Barcode Program:\n{exc}")
         sys.exit(1)
 

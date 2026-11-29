@@ -16,17 +16,18 @@ import logging
 import os
 import subprocess
 import tempfile
-from typing import List, Dict, Any, Optional, Tuple
+from typing import List, Dict, Any, Tuple
 
 try:
     from PIL import Image, ImageDraw, ImageFont
-    import PIL.JpegImagePlugin  # noqa: F401
-    import PIL.PngImagePlugin   # noqa: F401
-    import PIL.PdfImagePlugin   # noqa: F401
+    import PIL.JpegImagePlugin
+    import PIL.PngImagePlugin
+    import PIL.PdfImagePlugin
+    _ = (PIL.JpegImagePlugin, PIL.PngImagePlugin, PIL.PdfImagePlugin)
 except ImportError:
-    Image = None
-    ImageDraw = None
-    ImageFont = None
+    Image = None  # type: ignore[assignment,misc]
+    ImageDraw = None  # type: ignore[assignment,misc]
+    ImageFont = None  # type: ignore[assignment,misc]
 
 logger = logging.getLogger(__name__)
 
@@ -143,6 +144,11 @@ def generate_barcode_image(
 # ─────────────────────────────────────────────────────────────
 def _get_fonts(title_size: int = 18, price_size: int = 24, text_size: int = 14, code_size: int = 16, size_num_size: int = 34):
     """Retrieve clean fonts with fallback to default."""
+    font_title: Any
+    font_price: Any
+    font_text: Any
+    font_code: Any
+    font_size_num: Any
     try:
         font_title = ImageFont.truetype("arialbd.ttf", title_size)
         font_price = ImageFont.truetype("arialbd.ttf", price_size)
@@ -335,14 +341,6 @@ def print_to_system_printer(
         return False, "No label pages generated to print."
 
     clean_printer = printer_name.strip() or get_default_printer()
-
-    # Ensure Pillow image plugins (JPEG/PNG/PDF) are initialized
-    try:
-        import PIL.JpegImagePlugin  # noqa: F401
-        import PIL.PngImagePlugin   # noqa: F401
-        import PIL.PdfImagePlugin   # noqa: F401
-    except Exception:
-        pass
 
     # Save pages to a multi-page PDF in temp directory
     temp_dir = tempfile.gettempdir()

@@ -4,7 +4,6 @@ Handles automatic and manual SQLite database backup, compression, listing, and r
 """
 
 import logging
-import os
 import shutil
 import sqlite3
 from datetime import datetime

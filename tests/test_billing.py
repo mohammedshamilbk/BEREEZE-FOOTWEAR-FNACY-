@@ -3,14 +3,11 @@ Unit tests for Billing calculation and Payment processing business logic.
 """
 
 import unittest
-from datetime import datetime
 
-from pos_billing.database.models import Bill, BillItem, Customer, Expense, ItemMaster, User
+from pos_billing.database.models import Bill, BillItem, Expense
 from pos_billing.payment.payment_method import (
     CardPayment,
     CashPayment,
-    ChequePayment,
-    DigitalPayment,
     PaymentProcessor,
 )
 

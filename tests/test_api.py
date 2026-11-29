@@ -5,7 +5,6 @@ Automated Integration Tests for Cloud REST API & Auth.
 
 import unittest
 from pos_billing.backend.auth import (
-    create_access_token,
     hash_password,
     verify_password,
 )

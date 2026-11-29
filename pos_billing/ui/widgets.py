@@ -12,14 +12,14 @@ from __future__ import annotations
 
 import tkinter as tk
 from tkinter import ttk
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 import os
 from pathlib import Path
 
 from .constants import (
     ACCENT_COLOR, APP_BACKGROUND, BORDER_COLOR, DANGER_COLOR, DARK_COLOR,
-    HEADING_FONT, NORMAL_FONT, PRIMARY_COLOR, SMALL_FONT,
+    HEADING_FONT, NORMAL_FONT, PRIMARY_COLOR,
     SUCCESS_COLOR, TEXT_ON_APP_BG, TEXT_ON_DANGER, TEXT_ON_PRIMARY,
     WARNING_COLOR,
 )
@@ -30,7 +30,7 @@ _ICON_PNG = _BASE_DIR / "pos_billing" / "assets" / "app_icon.png"
 _cached_icon_photo = None
 
 
-def apply_app_icon(win: tk.Misc) -> None:
+def apply_app_icon(win: Any) -> None:
     """Apply the official Bereeze Footwear Fancy app icon to any Tk root or Toplevel window."""
     global _cached_icon_photo
 
@@ -85,7 +85,7 @@ def create_password_entry(parent: tk.Widget, width: int = 30, **kwargs) -> tk.En
 
 # ─── Buttons ───────────────────────────────────────────────────────────────
 def _make_button(parent: tk.Widget, text: str,
-                 bg: str, fg: str, command: Optional[Callable] = None,
+                 bg: str, fg: str, command: Any = None,
                  **kwargs) -> tk.Button:
     padx = kwargs.pop("padx", 14)
     pady = kwargs.pop("pady", 6)
@@ -230,7 +230,7 @@ def create_section_frame(parent: tk.Widget, title: str,
 
 
 # ─── Colour utilities ──────────────────────────────────────────────────────
-def center_window(win: tk.Misc, width: Optional[int] = None, height: Optional[int] = None) -> None:
+def center_window(win: Any, width: Optional[int] = None, height: Optional[int] = None) -> None:
     """Center a Tk root or Toplevel window on the screen reliably across display configurations."""
     try:
         win.update_idletasks()

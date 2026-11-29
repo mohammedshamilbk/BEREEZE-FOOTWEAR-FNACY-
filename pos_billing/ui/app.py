@@ -19,7 +19,7 @@ import os
 import tkinter as tk
 from tkinter import messagebox, ttk
 from datetime import datetime
-from typing import Optional
+from typing import Any, Optional
 
 # Make sure absolute imports work when run directly
 _root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -28,7 +28,6 @@ if _root not in sys.path:
 
 from pos_billing.database import dao
 from pos_billing.database.models import User, ItemMaster, Customer, Bill, BillItem, Supplier
-from pos_billing.payment.payment_method import PaymentProcessor
 
 # ── Modern Color Palette (Sleek Slate & Emerald) ─────────────────────────
 PRIMARY       = "#0D9488"   # Vibrant Modern Teal / Emerald
@@ -328,7 +327,7 @@ class MainPage(tk.Frame):
         super().__init__(parent, bg=APP_BG)
         self.user = user
         self._on_logout = on_logout
-        self._nav_btns = {}
+        self._nav_btns: dict[str, Any] = {}
         self._build()
         self.show_panel("dashboard")
 
@@ -495,7 +494,7 @@ class DashboardPanel(tk.Frame):
 # ── Receipt & Invoice Dialog ──────────────────────────────────────────────
 class _ReceiptDlg(tk.Toplevel):
     """Full printable thermal/laser invoice dialog with embedded QR code."""
-    def __init__(self, parent, bill: Bill, paid: float = None, change: float = None):
+    def __init__(self, parent, bill: Bill, paid: Optional[float] = None, change: Optional[float] = None):
         super().__init__(parent)
         self.bill = bill
         self.paid = paid if paid is not None else (bill.paid_amount or bill.total_amount)
@@ -685,16 +684,16 @@ class _ReceiptDlg(tk.Toplevel):
         path = filedialog.asksaveasfilename(defaultextension=".txt", filetypes=[("Text Receipt", "*.txt"), ("HTML Receipt", "*.html")], title="Export Receipt", parent=self)
         if path:
             with open(path, "w", encoding="utf-8") as f:
-                f.write(f"BEREEZE FOOTWEAR FANCY - POS RECEIPT\n")
-                f.write(f"Anar Complex, Naya Bazar, Melparamba, Kasaragod, Kerala - 671317\n")
-                f.write(f"Mobile: +91 8086790086 | Email: breezefootwearfancy@gmail.com\n")
-                f.write(f"="*65 + "\n")
+                f.write("BEREEZE FOOTWEAR FANCY - POS RECEIPT\n")
+                f.write("Anar Complex, Naya Bazar, Melparamba, Kasaragod, Kerala - 671317\n")
+                f.write("Mobile: +91 8086790086 | Email: breezefootwearfancy@gmail.com\n")
+                f.write("=" * 65 + "\n")
                 f.write(f"Bill No: {bill.bill_number} | Date: {bill.bill_date}\n")
                 f.write(f"Customer: {bill.customer_name or 'Walk-In Customer'}\n")
-                f.write(f"-"*65 + "\n")
+                f.write("-" * 65 + "\n")
                 for bi in bill.bill_items:
                     f.write(f"{bi.item_name:<25} {bi.quantity:>3} x {bi.unit_price:>7.2f} = {bi.total_amount:>8.2f}\n")
-                f.write(f"-"*65 + "\n")
+                f.write("-" * 65 + "\n")
                 f.write(f"GRAND TOTAL: Rs. {bill.total_amount:.2f}\n")
                 f.write(f"Paid: Rs. {paid:.2f} | Change: Rs. {change:.2f}\n")
                 from pos_billing.utils.qr_generator import generate_upi_qr

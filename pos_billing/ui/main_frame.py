@@ -19,9 +19,8 @@ from .constants import (
     APP_BACKGROUND, APP_TITLE, BORDER_COLOR, DARK_COLOR,
     FRAME_HEIGHT, FRAME_WIDTH, HEADING_FONT, NORMAL_FONT,
     PRIMARY_COLOR, SECONDARY_COLOR, SIDEBAR_WIDTH,
-    SMALL_FONT, TEXT_ON_APP_BG, TEXT_ON_PRIMARY, TITLE_FONT,
+    SMALL_FONT, TEXT_ON_PRIMARY,
 )
-from .widgets import create_label
 
 
 class MainFrame(tk.Toplevel):
@@ -138,7 +137,7 @@ class MainFrame(tk.Toplevel):
                 img_resized = img.resize((64, 64), Image.Resampling.LANCZOS)
                 photo = ImageTk.PhotoImage(img_resized)
                 lbl_logo = tk.Label(self._sidebar, image=photo, bg=SECONDARY_COLOR)
-                lbl_logo._photo = photo
+                setattr(lbl_logo, "_photo", photo)
                 lbl_logo.pack(pady=(12, 4))
                 logo_loaded = True
         except Exception:
@@ -156,13 +155,16 @@ class MainFrame(tk.Toplevel):
         # Nav buttons with smooth animated hover effects
         self._nav_buttons: dict[str, tk.Button] = {}
         for label, key in self._NAV_ITEMS:
+            def _make_nav_cmd(k: str):
+                return lambda: self._navigate(k)
+
             btn = tk.Button(
                 self._sidebar, text=f"  {label}",
                 font=NORMAL_FONT, relief=tk.FLAT, bd=0,
                 bg=SECONDARY_COLOR, fg=TEXT_ON_PRIMARY,
                 activebackground=PRIMARY_COLOR, activeforeground=TEXT_ON_PRIMARY,
                 anchor=tk.W, padx=12, pady=10, cursor="hand2",
-                command=lambda k=key: self._navigate(k),
+                command=_make_nav_cmd(key),
             )
             btn.pack(fill=tk.X)
             self._nav_buttons[key] = btn

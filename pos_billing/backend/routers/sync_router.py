@@ -8,8 +8,7 @@ ensuring idempotency and preventing duplicate record entries.
 import hashlib
 import json
 import logging
-from typing import Dict, List
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 from pos_billing.backend.auth import require_staff
 from pos_billing.backend.schemas import SyncBatchRequest
 from pos_billing.database.dao import BillDAO, ExpenseDAO

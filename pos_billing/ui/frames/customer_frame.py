@@ -7,12 +7,13 @@ from __future__ import annotations
 
 import tkinter as tk
 from tkinter import messagebox, ttk
+from typing import Any
 
 from ...database import dao
 from ...database.models import Customer, User
 from ..constants import APP_BACKGROUND, DARK_COLOR, HEADING_FONT, NORMAL_FONT
 from ..widgets import (
-    create_button, create_danger_button, create_entry, create_label,
+    create_button, create_entry, create_label,
     create_success_button, create_table,
 )
 
@@ -204,7 +205,7 @@ class CustomerDialog(tk.Toplevel):
                 self._entries[k].insert(0, v)
 
     def _save(self) -> None:
-        data = {k: e.get().strip() for k, e in self._entries.items()}
+        data: dict[str, Any] = {k: e.get().strip() for k, e in self._entries.items()}
         if not data["customer_code"] or not data["customer_name"]:
             messagebox.showerror("Validation", "Code and Name are required.", parent=self)
             return

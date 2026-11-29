@@ -7,25 +7,21 @@ from __future__ import annotations
 
 import csv
 import logging
-import os
 import tkinter as tk
 from datetime import datetime, timedelta
 from tkinter import filedialog, messagebox, ttk
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
 from ...database import dao
 from ...database.models import User
 from ...utils.path_manager import EXPORTS_DIR
 from ...utils import excel_exporter
 from ..constants import (
-    APP_BACKGROUND, BORDER_COLOR, DARK_COLOR, DANGER_COLOR, HEADING_FONT,
-    NORMAL_FONT, PRIMARY_COLOR, SMALL_FONT, SUCCESS_COLOR,
-    TEXT_ON_PRIMARY, WARNING_COLOR,
+    APP_BACKGROUND, DARK_COLOR, HEADING_FONT,
+    PRIMARY_COLOR, SMALL_FONT, SUCCESS_COLOR,
+    WARNING_COLOR,
 )
-from ..widgets import (
-    _make_button, create_button, create_danger_button,
-    create_secondary_button, create_success_button, create_table
-)
+from ..widgets import _make_button, create_table
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +42,9 @@ class DashboardFrame(tk.Frame):
             top = self.winfo_toplevel()
             if hasattr(top, "_navigate"):
                 top._navigate(key)
+
+    def _make_nav_handler(self, target: str) -> Callable[[Any], None]:
+        return lambda _: self._nav(target)
 
     def _open_shop_closing_dialog(self) -> None:
         """Open the Shop Closing / Day-End Cash Reconciliation Dialog."""
@@ -138,7 +137,7 @@ class DashboardFrame(tk.Frame):
             lbl2.pack(anchor=tk.W, pady=(1, 0))
 
             for widget in (card, lbl1, lbl2):
-                widget.bind("<Button-1>", lambda e, target=nav_target: self._nav(target))
+                widget.bind("<Button-1>", self._make_nav_handler(nav_target))
 
         # ── 3. TODAY'S PERFORMANCE SUMMARY ──────────────────────────────────
         t_hdr = tk.Frame(self, bg=APP_BACKGROUND)
@@ -174,7 +173,7 @@ class DashboardFrame(tk.Frame):
             lbl2.pack(anchor=tk.W, pady=(2, 0))
 
             for widget in (card, lbl1, lbl2):
-                widget.bind("<Button-1>", lambda e, target=nav_target: self._nav(target))
+                widget.bind("<Button-1>", self._make_nav_handler(nav_target))
 
         # General KPIs
         general_metrics = [
@@ -195,7 +194,7 @@ class DashboardFrame(tk.Frame):
             lbl2.pack(anchor=tk.W, pady=(2, 0))
 
             for widget in (card, lbl1, lbl2):
-                widget.bind("<Button-1>", lambda e, target=nav_target: self._nav(target))
+                widget.bind("<Button-1>", self._make_nav_handler(nav_target))
 
         # ── 4. Recent Bills Header & Action Buttons ─────────────────────────
         hdr_box = tk.Frame(self, bg=APP_BACKGROUND)
@@ -328,7 +327,7 @@ class DashboardFrame(tk.Frame):
             return
         try:
             headers = ["Bill No", "Date", "Customer", "Amount (₹)", "Payment Mode", "Status"]
-            rows = [self._tree.item(item_id, "values") for item_id in self._tree.get_children()]
+            rows = [list(self._tree.item(item_id, "values")) for item_id in self._tree.get_children()]
             out_path = excel_exporter.export_table_to_excel(
                 filepath=path,
                 title="Bereeze Footwear - Recent Bills Log",
@@ -394,7 +393,8 @@ class ShopClosingDialog(tk.Toplevel):
 
         self._build()
         self.grab_set()
-        self.transient(parent)
+        top_parent: Any = parent.winfo_toplevel() if hasattr(parent, "winfo_toplevel") else parent
+        self.transient(top_parent)
 
     def _build(self) -> None:
         # Header banner

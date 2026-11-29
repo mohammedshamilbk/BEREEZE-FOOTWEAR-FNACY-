@@ -250,7 +250,6 @@ def initialize_database() -> None:
     """Create tables and seed default data. Safe to call on every startup."""
     conn = get_connection()
     try:
-        cur = conn.cursor()
         # SQLite supports multiple statements when executescript is used
         conn.executescript(_SCHEMA_SQLITE)
         conn.executescript(_SEED_SQL)

@@ -10,7 +10,7 @@ import hashlib
 import hmac
 import json
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from typing import Optional
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
@@ -113,9 +113,10 @@ def get_current_user(token: str = Depends(oauth2_scheme)) -> User:
     )
     try:
         payload = jwt_decode(token, settings.SECRET_KEY)
-        username: str = payload.get("sub")
-        if username is None or payload.get("type") != "access":
+        sub = payload.get("sub")
+        if not sub or payload.get("type") != "access":
             raise credentials_exception
+        username: str = str(sub)
         token_data = TokenData(
             username=username,
             role=payload.get("role"),
@@ -125,6 +126,8 @@ def get_current_user(token: str = Depends(oauth2_scheme)) -> User:
         raise credentials_exception
 
     dao = UserDAO()
+    if not token_data.username:
+        raise credentials_exception
     user = dao.find_by_username(token_data.username)
     if user is None or user.status != "ACTIVE":
         raise credentials_exception

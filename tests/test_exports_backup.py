@@ -2,9 +2,7 @@
 Unit tests for Backup, Restore, and Directory safety.
 """
 
-import os
 import unittest
-from pathlib import Path
 
 from pos_billing.utils import backup_manager, path_manager
 

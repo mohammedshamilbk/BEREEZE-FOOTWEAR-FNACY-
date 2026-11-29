@@ -3,9 +3,8 @@
 Pydantic Schemas for API Request Validation and Response Serialisation.
 """
 
-from datetime import datetime
 from typing import List, Optional
-from pydantic import BaseModel, Field, EmailStr
+from pydantic import BaseModel
 
 
 # --- Auth Schemas ---

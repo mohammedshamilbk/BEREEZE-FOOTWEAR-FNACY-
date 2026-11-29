@@ -12,7 +12,7 @@ from ...database import dao
 from ...database.models import User
 from ..constants import APP_BACKGROUND, DARK_COLOR, HEADING_FONT, NORMAL_FONT
 from ..widgets import (
-    create_entry, create_label, create_success_button, create_table, create_button,
+    create_label, create_success_button, create_table, create_button,
 )
 
 

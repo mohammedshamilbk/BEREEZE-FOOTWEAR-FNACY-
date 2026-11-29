@@ -5,7 +5,7 @@ Broadcasts EXPENSE_ADDED event over WebSocket when expenses are recorded.
 """
 
 from typing import List
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 from pos_billing.backend.auth import require_staff
 from pos_billing.backend.schemas import ExpenseCreate, ExpenseOut
 from pos_billing.backend.websocket_manager import ws_manager

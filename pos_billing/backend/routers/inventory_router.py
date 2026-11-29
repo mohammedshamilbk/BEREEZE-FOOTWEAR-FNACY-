@@ -147,6 +147,11 @@ def update_item(item_id: int, payload: ItemUpdate, current_user: User = Depends(
 
     dao.update_item(item)
     updated = dao.find_by_id(item_id)
+    if not updated:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Item with ID {item_id} could not be retrieved after update.",
+        )
     return ItemOut(
         item_id=updated.item_id,
         item_code=updated.item_code,

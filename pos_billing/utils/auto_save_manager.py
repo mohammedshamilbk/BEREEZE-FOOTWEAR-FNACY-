@@ -16,9 +16,9 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, Any, Optional
+from typing import Optional
 
-from .path_manager import BACKUPS_DIR, EXPORTS_DIR, RECORDS_DIR
+from .path_manager import EXPORTS_DIR, RECORDS_DIR
 from .backup_manager import create_backup, list_backups
 from .excel_exporter import export_all_days_sales_to_excel
 
@@ -126,6 +126,7 @@ def trigger_auto_save(event_name: str = "data_change", force_db_backup: bool = F
             # 2. Check if DB backup is needed (if forced or > 120 seconds since last backup)
             now = time.time()
             if force_db_backup or (now - _last_backup_time > 120):
+                _last_backup_time = now
                 auto_save_database(prefix=f"auto_{event_name}")
         except Exception as exc:
             logger.error("Background auto-save error: %s", exc)

@@ -4,7 +4,7 @@ Store Settings & Game Pricing Management Router.
 """
 
 from typing import Dict
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends
 from pos_billing.backend.auth import require_admin
 from pos_billing.backend.config import settings
 from pos_billing.database.models import User

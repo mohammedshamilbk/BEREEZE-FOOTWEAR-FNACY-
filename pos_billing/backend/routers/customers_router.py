@@ -110,6 +110,11 @@ def update_customer(customer_id: int, payload: CustomerUpdate, current_user: Use
 
     dao.update_customer(cust)
     updated = dao.find_by_id(customer_id)
+    if not updated:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Customer with ID {customer_id} could not be retrieved after update.",
+        )
     return CustomerOut(
         customer_id=updated.customer_id,
         customer_code=updated.customer_code,

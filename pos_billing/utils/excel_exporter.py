@@ -13,9 +13,9 @@ import csv
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import List, Dict, Any, Optional
+from typing import List, Any, Optional
 
-from .path_manager import EXPORTS_DIR, sanitize_filename
+from .path_manager import EXPORTS_DIR
 
 logger = logging.getLogger(__name__)
 
@@ -494,14 +494,14 @@ def export_all_days_sales_to_excel(
     r3 = 4
     for e in filtered_expenses:
         ws3.row_dimensions[r3].height = 20
-        vals3 = [e.expense_id, e.expense_date, e.category, e.description, e.amount, e.payment_mode]
+        vals3: list[Any] = [e.expense_id, e.expense_date, e.category, e.description, e.amount, e.payment_mode]
         for c_idx, val in enumerate(vals3, 1):
             cell = ws3.cell(row=r3, column=c_idx)
             cell.font = Font(name="Calibri", size=10)
             cell.border = grid_border
 
             if c_idx == 5:
-                cell.value = float(val or 0)
+                cell.value = float(val or 0.0) if val is not None else 0.0
                 cell.number_format = "₹ #,##0.00"
                 cell.alignment = Alignment(horizontal="right", vertical="center")
             elif c_idx in (1, 2, 6):
@@ -537,18 +537,18 @@ def export_all_days_sales_to_excel(
     for i in all_items:
         ws4.row_dimensions[r4].height = 20
         stock_val = i.stock_quantity * i.selling_price
-        vals4 = [i.item_code, i.item_name, i.category, i.stock_quantity, i.selling_price, stock_val]
+        vals4: list[Any] = [i.item_code, i.item_name, i.category, i.stock_quantity, i.selling_price, stock_val]
         for c_idx, val in enumerate(vals4, 1):
             cell = ws4.cell(row=r4, column=c_idx)
             cell.font = Font(name="Calibri", size=10)
             cell.border = grid_border
 
             if c_idx == 4:
-                cell.value = int(val)
+                cell.value = int(val) if val is not None else 0
                 cell.number_format = "#,##0"
                 cell.alignment = Alignment(horizontal="right", vertical="center")
             elif c_idx in (5, 6):
-                cell.value = float(val)
+                cell.value = float(val) if val is not None else 0.0
                 cell.number_format = "₹ #,##0.00"
                 cell.alignment = Alignment(horizontal="right", vertical="center")
             else:
@@ -696,9 +696,9 @@ def _export_all_days_csv_fallback(filepath: Path, from_date: str, to_date: str) 
     all_expenses = dao.get_all_expenses()
 
     from collections import defaultdict
-    daily_sales = defaultdict(float)
-    daily_count = defaultdict(int)
-    daily_exp = defaultdict(float)
+    daily_sales: dict[str, float] = defaultdict(float)
+    daily_count: dict[str, int] = defaultdict(int)
+    daily_exp: dict[str, float] = defaultdict(float)
 
     for b in all_bills:
         if b.status != "COMPLETED":

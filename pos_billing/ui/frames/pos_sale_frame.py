@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import logging
 import tkinter as tk
 from datetime import datetime
 from tkinter import messagebox, ttk
@@ -22,6 +23,8 @@ from ..widgets import (
     create_button, create_danger_button, create_entry, create_label,
     create_success_button, create_table, create_warning_button,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _parse_discount_value(disc_str: str, base_amount: float) -> float:
@@ -771,8 +774,7 @@ class POSSaleFrame(tk.Frame):
             from pos_billing.ui.app import _ReceiptDlg
             _ReceiptDlg(self, completed_bill, paid, change)
         except Exception as exc:
-            import traceback
-            traceback.print_exc()
+            logger.error("Error printing or displaying receipt: %s", exc)
 
     def _open_printer_settings(self) -> None:
         from pos_billing.utils.printer_manager import open_printer_settings_dialog
@@ -1209,7 +1211,8 @@ class _HeldBillsDialog(tk.Toplevel):
         if 0 <= idx < len(POSSaleFrame._HELD_BILLS):
             held_data = POSSaleFrame._HELD_BILLS[idx]
             self.destroy()
-            self._on_resume(held_data)
+            if self._on_resume:
+                self._on_resume(held_data)
 
     def _discard(self) -> None:
         sel = self._tree.selection()

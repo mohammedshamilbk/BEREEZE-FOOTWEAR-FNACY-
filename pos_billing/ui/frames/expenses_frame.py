@@ -14,13 +14,12 @@ from ...database import dao
 from ...database.models import Expense, User
 from ...utils import excel_exporter
 from ..constants import (
-    APP_BACKGROUND, BORDER_COLOR, DANGER_COLOR, DARK_COLOR,
-    HEADING_FONT, NORMAL_FONT, PRIMARY_COLOR, SMALL_FONT,
-    SUCCESS_COLOR, TEXT_ON_PRIMARY, WARNING_COLOR,
+    APP_BACKGROUND, BORDER_COLOR, DARK_COLOR,
+    HEADING_FONT, PRIMARY_COLOR, SMALL_FONT,
 )
 from ..widgets import (
     create_button, create_danger_button, create_entry, create_label,
-    create_success_button, create_table, create_warning_button,
+    create_success_button, create_table,
 )
 
 

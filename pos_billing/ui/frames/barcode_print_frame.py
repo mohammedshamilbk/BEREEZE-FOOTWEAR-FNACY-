@@ -30,10 +30,8 @@ from ...utils.barcode_printer import (
     get_default_printer,
     load_barcode_settings,
     save_barcode_settings,
-    render_label_image,
     render_print_sheet,
     print_to_system_printer,
-    generate_barcode_image,
 )
 from ..widgets import center_window
 from ..constants import (
@@ -43,17 +41,13 @@ from ..constants import (
     DARK_COLOR,
     LIGHT_BG,
     TEXT_ON_PRIMARY,
-    TEXT_ON_APP_BG,
     BORDER_COLOR,
-    HEADING_FONT,
-    TITLE_FONT,
     NORMAL_FONT,
     SMALL_FONT,
 )
 
 if TYPE_CHECKING:
     from ...database.models import User
-    from PIL import ImageTk, Image
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +58,7 @@ logger = logging.getLogger(__name__)
 class BarcodePreviewDialog(tk.Toplevel):
     """Interactive visual preview of rendered label sheets."""
 
-    def __init__(self, parent: tk.Widget, pages: List[Any], printer_name: str, scheme: str) -> None:
+    def __init__(self, parent: Any, pages: List[Any], printer_name: str, scheme: str) -> None:
         super().__init__(parent)
         self.pages = pages
         self.printer_name = printer_name
@@ -212,7 +206,7 @@ class BarcodePrintFrame(tk.Frame):
     Can be embedded inside MainFrame (sidebar) or run as top-level window.
     """
 
-    def __init__(self, parent: tk.Widget, user: Optional[User] = None, on_exit: Optional[Any] = None) -> None:
+    def __init__(self, parent: Any, user: Optional[User] = None, on_exit: Optional[Any] = None) -> None:
         super().__init__(parent, bg=APP_BACKGROUND)
         self.current_user = user
         self.on_exit_cb = on_exit
@@ -353,7 +347,7 @@ class BarcodePrintFrame(tk.Frame):
 
     def _open_printer_settings_action(self) -> None:
         from pos_billing.utils.printer_manager import open_printer_settings_dialog
-        open_printer_settings_dialog(self, on_save_callback=self._refresh_printers)
+        open_printer_settings_dialog(self, on_save_cb=self._refresh_printers)
 
     # ── 3. User Action Inputs (Enter Barcode / Load Invoice) ───────────────
     def _build_action_inputs(self) -> None:
@@ -825,10 +819,7 @@ class BarcodePrintFrame(tk.Frame):
         dlg.title("⚙️ Barcode Scheme & Layout Configuration")
         dlg.geometry("450x380")
         dlg.configure(bg="#F8FAFC")
-        try:
-            dlg.tk.eval(f"tk::PlaceWindow {dlg._w} center")
-        except Exception:
-            pass
+        center_window(dlg, 450, 380)
 
         top = tk.Frame(dlg, bg=PRIMARY_COLOR, padx=16, pady=12)
         top.pack(fill=tk.X)

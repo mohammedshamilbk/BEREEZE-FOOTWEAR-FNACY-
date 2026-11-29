@@ -11,7 +11,6 @@ the application work out-of-the-box without a MySQL server.
 
 import configparser
 import logging
-import os
 import sqlite3
 from pathlib import Path
 

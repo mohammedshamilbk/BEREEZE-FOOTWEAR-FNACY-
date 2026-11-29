@@ -12,7 +12,7 @@ from pos_billing.backend.auth import (
     verify_password,
     Token,
 )
-from pos_billing.backend.schemas import LoginRequest, RefreshTokenRequest, UserOut
+from pos_billing.backend.schemas import LoginRequest, UserOut
 from pos_billing.database.dao import UserDAO
 from pos_billing.database.models import User
 

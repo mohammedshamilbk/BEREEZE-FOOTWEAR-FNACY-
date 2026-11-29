@@ -4,7 +4,7 @@ Supplier Ledger & Purchase Invoices Router.
 """
 
 from typing import List
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 from pos_billing.backend.auth import require_staff, require_manager
 from pos_billing.backend.schemas import SupplierCreate, SupplierOut
 from pos_billing.database.dao import SupplierDAO

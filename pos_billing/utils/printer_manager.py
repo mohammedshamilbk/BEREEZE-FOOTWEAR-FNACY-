@@ -27,12 +27,13 @@ from typing import TYPE_CHECKING, List, Dict, Any, Optional, Tuple
 
 try:
     from PIL import Image, ImageDraw, ImageFont
-    import PIL.PdfImagePlugin  # noqa: F401
-    import PIL.PngImagePlugin  # noqa: F401
+    import PIL.PdfImagePlugin
+    import PIL.PngImagePlugin
+    _ = (PIL.PdfImagePlugin, PIL.PngImagePlugin)
 except ImportError:
-    Image = None
-    ImageDraw = None
-    ImageFont = None
+    Image = None  # type: ignore[assignment,misc]
+    ImageDraw = None  # type: ignore[assignment,misc]
+    ImageFont = None  # type: ignore[assignment,misc]
 
 if TYPE_CHECKING:
     from ..database.models import Bill
@@ -272,10 +273,9 @@ def render_receipt_image(
         w = bbox[2] - bbox[0]
         h = bbox[3] - bbox[1]
         draw.text(((width_px - w) // 2, y), text, font=font, fill=fill)
-        y += h + 6
+        y += int(h + 6)
 
     def draw_line(char="=", count=42) -> None:
-        nonlocal y
         draw_text_center(char * count, f_small, fill="#64748B")
 
     # Header
@@ -436,14 +436,16 @@ def print_receipt_to_system_printer(
 # ─────────────────────────────────────────────────────────────
 # 5. Interactive Printer Settings Dialog
 # ─────────────────────────────────────────────────────────────
-def open_printer_settings_dialog(parent: tk.Widget, on_save_cb=None) -> None:
+def open_printer_settings_dialog(parent: Any, on_save_cb: Any = None, on_save_callback: Any = None) -> None:
     """Open a unified Printer Configuration dialog."""
-    dlg = tk.Toplevel(parent)
+    callback = on_save_cb or on_save_callback
+    top_parent = parent.winfo_toplevel() if hasattr(parent, "winfo_toplevel") else parent
+    dlg = tk.Toplevel(top_parent)
     dlg.title("⚙️ Optical & System Printer Settings")
     dlg.geometry("520x460")
     dlg.configure(bg="#F8FAFC")
     dlg.resizable(False, False)
-    dlg.transient(parent)
+    dlg.transient(top_parent)
     dlg.grab_set()
 
     # Center window
@@ -568,9 +570,9 @@ def open_printer_settings_dialog(parent: tk.Widget, on_save_cb=None) -> None:
         }
         if save_printer_settings(new_s):
             messagebox.showinfo("Settings Saved", f"Printer Configuration Saved Successfully!\n\n• POS Receipt: {new_s['pos_receipt_printer']}\n• Barcode Labels: {new_s['barcode_printer']}", parent=dlg)
-            if on_save_cb:
+            if callback:
                 try:
-                    on_save_cb()
+                    callback()
                 except Exception:
                     pass
             dlg.destroy()

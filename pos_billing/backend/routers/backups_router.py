@@ -3,10 +3,7 @@
 Automatic and Manual Database Backup & Disaster Recovery Router.
 """
 
-import os
-from pathlib import Path
-from typing import List
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pos_billing.backend.auth import require_admin
 from pos_billing.database.models import User
 from pos_billing.utils.backup_manager import (
