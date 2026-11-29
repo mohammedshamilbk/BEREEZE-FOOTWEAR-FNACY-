@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Bereeze Footwear Fancy — Enterprise Cloud POS</title>
   <link rel="stylesheet" href="/css/app.css">
   <link rel="manifest" href="/manifest.json">
@@ -38,6 +38,9 @@
 
   <!-- App Main Shell -->
   <div id="app-container" style="display: none;">
+    <!-- Sidebar Backdrop for Mobile/Tablet Drawer -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
+
     <!-- Sidebar -->
     <div class="sidebar">
       <div class="brand-header">
@@ -46,6 +49,7 @@
           <div class="brand-title">Bereeze POS</div>
           <div class="brand-sub">CLOUD ENTERPRISE</div>
         </div>
+        <button id="btn-sidebar-close" class="btn-sidebar-close" aria-label="Close Sidebar">&times;</button>
       </div>
       <ul class="nav-list">
         <li class="nav-item active" data-view="dashboard">
@@ -86,7 +90,14 @@
     <div class="main-wrapper">
       <!-- Top Bar -->
       <div class="top-bar">
-        <div class="view-title" id="current-view-title">Dashboard Overview</div>
+        <div class="top-bar-left">
+          <button id="btn-hamburger" class="btn-hamburger" aria-label="Toggle Navigation Menu">
+            <span class="hamburger-bar"></span>
+            <span class="hamburger-bar"></span>
+            <span class="hamburger-bar"></span>
+          </button>
+          <div class="view-title" id="current-view-title">Dashboard Overview</div>
+        </div>
         <div class="status-badge-container">
           <div class="status-badge" id="status-badge">
             <span class="status-dot"></span>
@@ -157,7 +168,7 @@
 
         <!-- Game Stations View -->
         <div id="view-stations" class="view-section" style="display: none;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+          <div class="section-header">
             <h3>Game Stations & Rental Counters</h3>
             <button class="btn btn-primary" onclick="openCheckinModal()">+ Check-In Customer</button>
           </div>
@@ -168,8 +179,8 @@
 
         <!-- POS Billing View -->
         <div id="view-pos" class="view-section" style="display: none;">
-          <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 1.5rem;">
-            <div>
+          <div class="pos-grid">
+            <div class="pos-catalog-section">
               <h3>Product Catalogue & Item Search</h3>
               <input type="text" id="pos-search-input" class="form-control" placeholder="Search by product name, code, or barcode..." style="margin: 1rem 0;">
               <div class="table-container">
@@ -189,12 +200,12 @@
             </div>
 
             <!-- Cart Section -->
-            <div style="background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-lg); padding: 1.5rem; display: flex; flex-direction: column;">
+            <div class="pos-cart-section">
               <h3 style="margin-bottom: 1rem;">Cart Order</h3>
-              <div id="pos-cart-items" style="flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; max-height: 350px;">
+              <div id="pos-cart-items" class="pos-cart-items">
                 <p style="color: var(--text-muted); text-align: center;">Cart is empty</p>
               </div>
-              <div style="border-top: 1px solid var(--border-color); padding-top: 1rem; margin-top: 1rem;">
+              <div class="pos-cart-footer">
                 <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
                   <span>Total Amount</span>
                   <span id="pos-cart-total" style="font-weight: 700; font-size: 1.4rem; color: var(--accent-success);">₹ 0.00</span>
@@ -207,7 +218,7 @@
 
         <!-- Customers View -->
         <div id="view-customers" class="view-section" style="display: none;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+          <div class="section-header">
             <h3>Customer Directory</h3>
             <button class="btn btn-primary" onclick="openNewCustomerModal()">+ Register Customer</button>
           </div>
@@ -252,7 +263,7 @@
 
         <!-- Expenses View -->
         <div id="view-expenses" class="view-section" style="display: none;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+          <div class="section-header">
             <h3>Store Operating Expenses</h3>
             <button class="btn btn-primary" onclick="openExpenseModal()">+ Add Expense Outflow</button>
           </div>
@@ -303,6 +314,30 @@
 
       </div>
     </div>
+
+    <!-- Mobile Bottom Navigation Bar (Visible under 600px) -->
+    <nav class="bottom-nav" id="bottom-nav" aria-label="Mobile Bottom Navigation">
+      <button class="bottom-nav-item active" data-view="dashboard" aria-label="Dashboard">
+        <span class="bottom-nav-icon">📊</span>
+        <span class="bottom-nav-label">Dashboard</span>
+      </button>
+      <button class="bottom-nav-item" data-view="pos" aria-label="POS">
+        <span class="bottom-nav-icon">🛒</span>
+        <span class="bottom-nav-label">POS</span>
+      </button>
+      <button class="bottom-nav-item" data-view="inventory" aria-label="Inventory">
+        <span class="bottom-nav-icon">📦</span>
+        <span class="bottom-nav-label">Stock</span>
+      </button>
+      <button class="bottom-nav-item" data-view="customers" aria-label="Customers">
+        <span class="bottom-nav-icon">👥</span>
+        <span class="bottom-nav-label">Clients</span>
+      </button>
+      <button class="bottom-nav-item" id="btn-bottom-menu" aria-label="All Menu Options">
+        <span class="bottom-nav-icon">☰</span>
+        <span class="bottom-nav-label">Menu</span>
+      </button>
+    </nav>
   </div>
 
   <!-- Dynamic Modal Overlay for Actions -->
@@ -374,6 +409,34 @@
         window.location.reload();
       });
 
+      // Responsive Sidebar & Drawer handlers
+      const sidebar = document.querySelector(".sidebar");
+      const backdrop = document.getElementById("sidebar-backdrop");
+      const hamburger = document.getElementById("btn-hamburger");
+      const closeBtn = document.getElementById("btn-sidebar-close");
+      const bottomMenuBtn = document.getElementById("btn-bottom-menu");
+
+      function openSidebar() {
+        if (sidebar) sidebar.classList.add("open");
+        if (backdrop) backdrop.classList.add("active");
+        document.body.classList.add("sidebar-open");
+      }
+
+      function closeSidebar() {
+        if (sidebar) sidebar.classList.remove("open");
+        if (backdrop) backdrop.classList.remove("active");
+        document.body.classList.remove("sidebar-open");
+      }
+
+      if (hamburger) hamburger.addEventListener("click", openSidebar);
+      if (closeBtn) closeBtn.addEventListener("click", closeSidebar);
+      if (backdrop) backdrop.addEventListener("click", closeSidebar);
+      if (bottomMenuBtn) bottomMenuBtn.addEventListener("click", openSidebar);
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeSidebar();
+      });
+
       // Nav View Switcher
       document.querySelectorAll(".nav-item").forEach(item => {
         item.addEventListener("click", () => {
@@ -381,7 +444,25 @@
           item.classList.add("active");
           const view = item.dataset.view;
           switchView(view);
+          syncBottomNav(view);
+          if (window.innerWidth <= 1024) closeSidebar();
         });
+      });
+
+      // Mobile Bottom Nav View Switcher
+      document.querySelectorAll(".bottom-nav-item[data-view]").forEach(bItem => {
+        bItem.addEventListener("click", () => {
+          const view = bItem.dataset.view;
+          switchView(view);
+          syncBottomNav(view);
+          syncSidebarNav(view);
+        });
+      });
+
+      window.addEventListener("resize", () => {
+        if (window.innerWidth > 1024) {
+          closeSidebar();
+        }
       });
 
       // Subscribe WebSocket updates
@@ -425,6 +506,29 @@
       if (viewName === "inventory") loadInventoryData();
       if (viewName === "expenses") loadExpensesData();
       if (viewName === "audit") loadAuditData();
+
+      syncBottomNav(viewName);
+      syncSidebarNav(viewName);
+    }
+
+    function syncBottomNav(viewName) {
+      document.querySelectorAll(".bottom-nav-item").forEach(b => {
+        if (b.dataset.view === viewName) {
+          b.classList.add("active");
+        } else if (b.dataset.view) {
+          b.classList.remove("active");
+        }
+      });
+    }
+
+    function syncSidebarNav(viewName) {
+      document.querySelectorAll(".nav-item").forEach(i => {
+        if (i.dataset.view === viewName) {
+          i.classList.add("active");
+        } else {
+          i.classList.remove("active");
+        }
+      });
     }
 
     async function loadDashboardData() {
