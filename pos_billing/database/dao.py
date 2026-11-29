@@ -112,7 +112,7 @@ def save_user(user: User) -> bool:
         )
         new_id = cur.lastrowid
         try:
-            from ..sync_client.dao_hooks import hook_row_saved, notify_sync_worker
+            from ..sync_client.dao_hooks import hook_row_saved
             hook_row_saved(cur, "user", "userId", new_id)
         except Exception:
             pass
@@ -364,7 +364,7 @@ def save_item(item: ItemMaster) -> bool:
              item.selling_price, item.barcode, item.stock_quantity,
              item.reorder_level, item.size, item.color, item.material, item.status),
         )
-        inserted_id = item.item_id or cur.lastrowid
+        inserted_id = int(item.item_id or cur.lastrowid or 0)
         try:
             from ..sync_client.dao_hooks import hook_item_saved
             hook_item_saved(cur, inserted_id, prev_row)
@@ -372,7 +372,7 @@ def save_item(item: ItemMaster) -> bool:
             pass
         conn.commit()
         if item.item_id == 0:
-            item.item_id = int(inserted_id or 0)
+            item.item_id = inserted_id
         try:
             from ..sync_client.dao_hooks import notify_sync_worker
             notify_sync_worker()
@@ -765,7 +765,7 @@ def save_purchase_bill(bill_number: str, supplier_id: int, total_amount: float,
                    VALUES (?, ?, ?, ?, ?)""",
                 (bill_id, supplier_id, paid_amount, "CASH", f"Initial payment for bill {bill_number}"),
             )
-            pay_id = cur.lastrowid
+            pay_id = int(cur.lastrowid or 0)
 
         try:
             from ..sync_client.dao_hooks import hook_row_saved

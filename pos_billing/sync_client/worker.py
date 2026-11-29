@@ -15,7 +15,6 @@ import json
 import logging
 import sqlite3
 import threading
-import time
 from dataclasses import dataclass
 from typing import Callable, Optional
 
@@ -276,3 +275,4 @@ def stop_sync_worker() -> None:
     with _worker_lock:
         if _worker_singleton is not None:
             _worker_singleton.stop()
+            _worker_singleton = None

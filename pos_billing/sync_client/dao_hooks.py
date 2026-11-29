@@ -13,7 +13,6 @@ import sqlite3
 import uuid
 from typing import Any, Dict, Optional
 
-from .migrations import SYNC_TABLES
 from .outbox import (
     build_entity_payload,
     enqueue_outbox_event,
@@ -157,7 +156,7 @@ def hook_item_saved(
         )
 
         # If existing item's stockQuantity changed via Inventory edit, also emit a delta event
-        if not is_new:
+        if not is_new and prev_row is not None:
             old_qty = int(prev_row.get("stockQuantity") or 0)
             delta = new_qty - old_qty
             if delta != 0:
