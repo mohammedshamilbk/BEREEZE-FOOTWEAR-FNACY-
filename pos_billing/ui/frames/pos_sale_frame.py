@@ -204,27 +204,34 @@ class POSSaleFrame(tk.Frame):
                                          fg=PRIMARY_COLOR, bg=APP_BACKGROUND)
         self._split_total_lbl.pack(side=tk.RIGHT, padx=(0, 2))
 
-        btn_row = tk.Frame(pay_box, bg=APP_BACKGROUND)
-        btn_row.grid(row=3, column=0, columnspan=2, pady=6)
+        btn_box = tk.Frame(pay_box, bg=APP_BACKGROUND)
+        btn_box.grid(row=3, column=0, columnspan=2, pady=(6, 4), sticky=tk.EW)
 
-        create_success_button(btn_row, "✅ Complete Bill",
-                              command=self._complete_bill).pack(side=tk.LEFT, padx=2)
-        create_button(btn_row, "📱 Show UPI QR",
-                      command=self._show_upi_qr).pack(side=tk.LEFT, padx=2)
-        create_button(btn_row, "📜 Previous Bills",
-                      command=self._show_previous_bills).pack(side=tk.LEFT, padx=2)
-        create_button(btn_row, "⚙️ Printer",
-                      command=self._open_printer_settings).pack(side=tk.LEFT, padx=2)
-        create_warning_button(btn_row, "🔄 New Bill",
-                              command=self._new_bill).pack(side=tk.LEFT, padx=2)
-        create_danger_button(btn_row, "🗑 Clear",
-                             command=self._clear_bill).pack(side=tk.LEFT, padx=2)
+        # Row 1: Primary actions (Complete, UPI QR, New Bill)
+        r1 = tk.Frame(btn_box, bg=APP_BACKGROUND)
+        r1.pack(fill=tk.X, pady=(0, 3))
+        create_success_button(r1, "✅ Complete Bill",
+                              command=self._complete_bill).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=2)
+        create_button(r1, "📱 Show UPI QR",
+                      command=self._show_upi_qr).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=2)
+        create_warning_button(r1, "🔄 New Bill",
+                              command=self._new_bill).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=2)
+
+        # Row 2: Secondary actions (Previous Bills, Printer, Clear)
+        r2 = tk.Frame(btn_box, bg=APP_BACKGROUND)
+        r2.pack(fill=tk.X)
+        create_button(r2, "📜 Previous Bills",
+                      command=self._show_previous_bills).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=2)
+        create_button(r2, "⚙️ Printer",
+                      command=self._open_printer_settings).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=2)
+        create_danger_button(r2, "🗑 Clear",
+                             command=self._clear_bill).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=2)
 
     def _build_right(self, parent: tk.Widget) -> None:
         right = tk.Frame(parent, bg=APP_BACKGROUND)
-        right.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=6)
+        right.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(8, 4))
 
-        # Header row: Title + Action Buttons
+        # Header row: Title + Queue Action Buttons
         hdr = tk.Frame(right, bg=APP_BACKGROUND)
         hdr.pack(fill=tk.X, pady=(4, 6))
 
@@ -240,24 +247,24 @@ class POSSaleFrame(tk.Frame):
         self._held_btn.pack(side=tk.RIGHT, padx=2)
         create_warning_button(hdr, "⏸️ Hold",
                               command=self._hold_bill).pack(side=tk.RIGHT, padx=2)
-        create_button(hdr, "📜 Previous Bills",
-                      command=self._show_previous_bills).pack(side=tk.RIGHT, padx=2)
 
         # Table container
         tbl_frame = tk.Frame(right, bg=APP_BACKGROUND)
         tbl_frame.pack(fill=tk.BOTH, expand=True)
 
         cols = [
-            ("#",         35, "#"),
-            ("code",      85, "Code"),
-            ("name",     180, "Item Name"),
-            ("qty",       50, "Qty"),
-            ("cost",      75, "Cost (₹)"),
-            ("price",     80, "Price"),
-            ("disc",      65, "Disc"),
-            ("total",     90, "Total"),
+            ("#",         32, "#"),
+            ("code",      80, "Code"),
+            ("name",     170, "Item Name"),
+            ("qty",       45, "Qty"),
+            ("cost",      70, "Cost (₹)"),
+            ("price",     75, "Price (₹)"),
+            ("disc",      60, "Disc"),
+            ("total",     85, "Total (₹)"),
         ]
         self._bill_tree = create_table(tbl_frame, cols, height=10)
+        self._bill_tree.column("name", stretch=True)
+        self._bill_tree.column("total", stretch=True)
         self._bill_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         self._bill_tree.bind("<Double-1>", lambda e: self._edit_item())
 
@@ -304,7 +311,7 @@ class POSSaleFrame(tk.Frame):
 
         f_bal = tk.Frame(r2, bg="#F8FAFC")
         f_bal.pack(side=tk.RIGHT)
-        create_label(f_bal, "Balance / Change:", font=("Segoe UI", 10, "bold"), bg="#F8FAFC", fg="#475569").pack(side=tk.LEFT)
+        create_label(f_bal, "Payment Status:", font=("Segoe UI", 10, "bold"), bg="#F8FAFC", fg="#475569").pack(side=tk.LEFT)
         tk.Label(f_bal, textvariable=self._balance_var, font=("Segoe UI", 13, "bold"),
                  bg="#F8FAFC", fg="#0284C7").pack(side=tk.LEFT, padx=6)
 

@@ -53,6 +53,7 @@ class MainFrame(tk.Toplevel):
 
         self.title(APP_TITLE)
         self.geometry(f"{FRAME_WIDTH}x{FRAME_HEIGHT}")
+        self.minsize(1100, 700)
         self.configure(bg=APP_BACKGROUND)
         self.protocol("WM_DELETE_WINDOW", self._confirm_exit)
 
