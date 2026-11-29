@@ -19,7 +19,7 @@ import os
 import tkinter as tk
 from tkinter import messagebox, ttk
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 # Make sure absolute imports work when run directly
 _root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -142,7 +142,7 @@ def _tbl(parent, cols, height=12):
         if iid is not None:
             return orig_insert(parent_id, index, iid=iid, **kw)
         return orig_insert(parent_id, index, **kw)
-    tree.insert = _insert_with_tags
+    tree.insert = _insert_with_tags  # type: ignore[method-assign,assignment]
 
     vsb = ttk.Scrollbar(parent, orient=tk.VERTICAL, command=tree.yview)
     tree.configure(yscrollcommand=vsb.set)
@@ -189,7 +189,8 @@ class LoginPage(tk.Frame):
                 img_resized = img.resize((target_w, target_h), Image.Resampling.LANCZOS)
                 photo = ImageTk.PhotoImage(img_resized)
                 lbl_logo = tk.Label(header, image=photo, bg=PRIMARY_DARK)
-                lbl_logo._photo = photo
+                lbl_logo.image = photo  # type: ignore[attr-defined]
+                setattr(lbl_logo, "_photo", photo)
                 lbl_logo.pack(pady=(16, 4))
                 logo_loaded = True
         except Exception:
@@ -209,13 +210,14 @@ class LoginPage(tk.Frame):
         err_lbl.pack(anchor=tk.W, pady=(0, 6))
 
         _lbl(form, "Username", bg=WHITE, font=FONT_BOLD).pack(anchor=tk.W)
-        self._user = _entry(form, width=32)
+        self._user: tk.Entry = _entry(form, width=32)
         self._user.pack(fill=tk.X, pady=(4, 12))
-        self._user.bind("<Return>", lambda e: self._pass.focus_set())
 
         _lbl(form, "Password", bg=WHITE, font=FONT_BOLD).pack(anchor=tk.W)
-        self._pass = _entry(form, width=32, show="•")
+        self._pass: tk.Entry = _entry(form, width=32, show="•")
         self._pass.pack(fill=tk.X, pady=(4, 12))
+
+        self._user.bind("<Return>", lambda e: self._pass.focus_set())
         self._pass.bind("<Return>", lambda e: self._login())
 
         self._remember = tk.BooleanVar(value=False)
@@ -360,12 +362,15 @@ class MainPage(tk.Frame):
         _lbl(sb, "MAIN NAVIGATION", font=("Segoe UI", 8, "bold"),
              fg="#94A3B8", bg=SIDEBAR_BG).pack(anchor=tk.W, padx=22, pady=(18, 8))
 
+        def _make_nav_cmd(target: str) -> Callable[[], None]:
+            return lambda: self.show_panel(target)
+
         for label, key, icon in self.NAV:
             b = tk.Button(sb, text=f"   {icon}   {label}", font=FONT_NORMAL,
                           relief=tk.FLAT, bg=SIDEBAR_BG, fg="#E2E8F0",
                           activebackground=PRIMARY, activeforeground=WHITE,
                           anchor=tk.W, padx=18, pady=11, bd=0, cursor="hand2",
-                          command=lambda k=key: self.show_panel(k))
+                          command=_make_nav_cmd(key))
             b.pack(fill=tk.X)
             self._nav_btns[key] = b
 
@@ -928,9 +933,12 @@ class POSSalePanel(tk.Frame):
         if not ph: return
         c = dao.search_customer_by_phone(ph)
         if c:
-            self._bill.customer_id = c.customer_id
-            self._bill.customer_name = c.customer_name
-            self._bill.customer_phone = c.phone
+            if not self._bill:
+                self._new_bill()
+            if self._bill:
+                self._bill.customer_id = c.customer_id
+                self._bill.customer_name = c.customer_name
+                self._bill.customer_phone = c.phone
             self._cust_var.set(f"{c.customer_name} ({c.phone})")
         else:
             messagebox.showinfo("Not Found", f"No customer found with phone {ph}", parent=self)
@@ -962,6 +970,10 @@ class POSSalePanel(tk.Frame):
             )
 
     def _add_item(self):
+        if not self._bill:
+            self._new_bill()
+        if not self._bill:
+            return
         code = self._item_e.get().strip()
         try: qty = int(self._qty_e.get().strip())
         except ValueError:
@@ -1302,7 +1314,8 @@ class InventoryPanel(tk.Frame):
         win.geometry("1080x760")
         win.configure(bg=APP_BG)
         try:
-            win.tk.eval(f"tk::PlaceWindow {win._w} center")
+            from pos_billing.ui.widgets import center_window
+            center_window(win, 1080, 760)
         except Exception:
             pass
 
@@ -1955,11 +1968,14 @@ class ReportsPanel(tk.Frame):
         self._cur = "pnl"
         tabs = tk.Frame(self, bg=APP_BG); tabs.pack(fill=tk.X, padx=24, pady=(0, 10))
         self._tab_btns = {}
+        def _make_switch_cmd(target_key: str) -> Callable[[], None]:
+            return lambda: self._switch(target_key)
+
         for lbl, key in [("📈  Sales Report", "sales"),
                          ("📊  Graphical P&L", "pnl"),
                          ("📋  Billing History", "bills"),
                          ("📦  Inventory Valuation", "inventory")]:
-            btn = _btn(tabs, lbl, PRIMARY if key == self._cur else "#E2E8F0", WHITE if key == self._cur else "#334155", lambda k=key: self._switch(k))
+            btn = _btn(tabs, lbl, PRIMARY if key == self._cur else "#E2E8F0", WHITE if key == self._cur else "#334155", _make_switch_cmd(key))
             btn.pack(side=tk.LEFT, padx=(0, 6), pady=4)
             self._tab_btns[key] = btn
 
@@ -1969,13 +1985,11 @@ class ReportsPanel(tk.Frame):
         
         _lbl(filt, "From Date:", bg=WHITE, font=FONT_BOLD).pack(side=tk.LEFT, padx=(0, 6))
         self._from = tk.StringVar(value=(datetime.now().strftime("%Y-%m-01")))
-        _entry(filt, width=12).pack(side=tk.LEFT, padx=(0, 16))
-        filt.children[list(filt.children)[-1]].config(textvariable=self._from)
+        _entry(filt, width=12, textvariable=self._from).pack(side=tk.LEFT, padx=(0, 16))
         
         _lbl(filt, "To Date:", bg=WHITE, font=FONT_BOLD).pack(side=tk.LEFT, padx=(0, 6))
         self._to = tk.StringVar(value=datetime.now().strftime("%Y-%m-%d"))
-        _entry(filt, width=12).pack(side=tk.LEFT, padx=(0, 16))
-        filt.children[list(filt.children)[-1]].config(textvariable=self._to)
+        _entry(filt, width=12, textvariable=self._to).pack(side=tk.LEFT, padx=(0, 16))
         
         _btn(filt, "Apply Filter", ACCENT_BLUE, WHITE, lambda: self._switch(self._cur)).pack(side=tk.LEFT, padx=(0, 8))
         _btn(filt, "📥  Export to CSV", SUCCESS, WHITE, self._export).pack(side=tk.RIGHT)
@@ -2018,10 +2032,10 @@ class ReportsPanel(tk.Frame):
         bills = self._bills_filtered()
         item_map = {i.item_code: i for i in dao.get_all_items()}
         
-        daily_rev = defaultdict(float)
-        daily_cost = defaultdict(float)
-        daily_profit = defaultdict(float)
-        daily_tx = defaultdict(int)
+        daily_rev: dict[str, float] = defaultdict(float)
+        daily_cost: dict[str, float] = defaultdict(float)
+        daily_profit: dict[str, float] = defaultdict(float)
+        daily_tx: dict[str, int] = defaultdict(int)
         
         total_rev = 0.0
         total_cost = 0.0
@@ -2147,7 +2161,7 @@ class ReportsPanel(tk.Frame):
     def _load_sales(self):
         from collections import defaultdict
         bills = self._bills_filtered()
-        daily = defaultdict(float)
+        daily: dict[str, float] = defaultdict(float)
         for b in bills: daily[b.bill_date.strftime("%Y-%m-%d")] += b.total_amount
         self._data = [(d, f"₹ {a:,.2f}") for d, a in sorted(daily.items())]
         cols = [("date", 240, "Date"), ("total", 240, "Total Daily Sales (₹)")]
@@ -2261,7 +2275,7 @@ class UsersPanel(tk.Frame):
         br = tk.Frame(dlg, bg=WHITE); br.pack(pady=16)
         _btn(br, "💾  Create User", SUCCESS, WHITE, save).pack(side=tk.LEFT, padx=6)
         _btn(br, "Cancel", "#E2E8F0", TEXT_MAIN, dlg.destroy).pack(side=tk.LEFT, padx=6)
-        dlg.grab_set(); dlg.transient(self)
+        dlg.grab_set(); dlg.transient(self.winfo_toplevel())
 
 
 # ═════════════════════════════════════════════════════════════════════════
