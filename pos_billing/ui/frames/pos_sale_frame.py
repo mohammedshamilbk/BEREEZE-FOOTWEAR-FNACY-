@@ -1179,6 +1179,7 @@ class _HeldBillsDialog(tk.Toplevel):
             ("total",     100, "Total (₹)"),
         ]
         self._tree = create_table(tbl_frame, cols, height=8)
+        self._tree.column("customer", stretch=True)
         self._tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
         vsb = ttk.Scrollbar(tbl_frame, orient=tk.VERTICAL, command=self._tree.yview)
@@ -1344,6 +1345,7 @@ class _PreviousBillsDialog(tk.Toplevel):
             ("mode",     130, "Payment Mode"),
         ]
         self._tree = create_table(tbl_box, cols, height=14)
+        self._tree.column("customer", stretch=True)
         self._tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
         vsb = ttk.Scrollbar(tbl_box, orient=tk.VERTICAL, command=self._tree.yview)
@@ -1381,6 +1383,7 @@ class _PreviousBillsDialog(tk.Toplevel):
             ("total",  70, "Total"),
         ]
         self._sub_tree = create_table(sub_tbl_frame, sub_cols, height=7)
+        self._sub_tree.column("name", stretch=True)
         self._sub_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
         sub_vsb = ttk.Scrollbar(sub_tbl_frame, orient=tk.VERTICAL, command=self._sub_tree.yview)

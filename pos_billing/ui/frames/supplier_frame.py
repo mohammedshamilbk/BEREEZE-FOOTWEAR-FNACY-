@@ -49,6 +49,8 @@ class SupplierFrame(tk.Frame):
             ("status",   80, "Status"),
         ]
         self._tree = create_table(wrap, cols, height=22)
+        self._tree.column("name", stretch=True)
+        self._tree.column("email", stretch=True)
         self._tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         vsb = ttk.Scrollbar(wrap, orient=tk.VERTICAL, command=self._tree.yview)
         self._tree.configure(yscrollcommand=vsb.set)

@@ -63,6 +63,8 @@ class InventoryFrame(tk.Frame):
             ("status",    80, "Status"),
         ]
         self._tree = create_table(tbl_wrap, cols, height=20)
+        self._tree.column("name", stretch=True)
+        self._tree.column("brand", stretch=True)
         self._tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
         vsb = ttk.Scrollbar(tbl_wrap, orient=tk.VERTICAL, command=self._tree.yview)

@@ -144,6 +144,8 @@ class ExpensesFrame(tk.Frame):
             ("mode",       80, "Mode"),
         ]
         self._tree = create_table(tbl_frame, cols, height=14)
+        self._tree.column("desc", stretch=True)
+        self._tree.column("category", stretch=True)
         self._tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
         vsb = ttk.Scrollbar(tbl_frame, orient=tk.VERTICAL, command=self._tree.yview)

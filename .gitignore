@@ -35,3 +35,7 @@ bin/
 .env
 central_server/.env
 config/sync_config.json
+
+# Scratch & test dumps
+scratch/
+

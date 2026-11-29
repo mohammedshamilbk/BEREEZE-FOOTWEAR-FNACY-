@@ -477,44 +477,39 @@ class ReportsFrame(tk.Frame):
             btn.pack(side=tk.LEFT, padx=3)
             self._tabs[key] = btn
 
-        # Filter & View Mode Controls
-        filt = tk.Frame(self, bg=APP_BACKGROUND, bd=1, relief=tk.SOLID, padx=12, pady=8)
+        # Filter & View Mode Controls (Clean 2-Row Responsive Layout)
+        filt = tk.Frame(self, bg=APP_BACKGROUND, bd=1, relief=tk.SOLID, padx=14, pady=8)
         filt.config(highlightbackground=BORDER_COLOR, highlightthickness=1, bd=0)
         filt.pack(fill=tk.X, padx=16, pady=4)
 
-        create_label(filt, "From:").pack(side=tk.LEFT)
+        # Row 1: Date Range Filter (Left) + View Mode Toggle (Right)
+        row1 = tk.Frame(filt, bg=APP_BACKGROUND)
+        row1.pack(fill=tk.X, pady=(0, 6))
+
+        date_box = tk.Frame(row1, bg=APP_BACKGROUND)
+        date_box.pack(side=tk.LEFT)
+
+        create_label(date_box, "From:").pack(side=tk.LEFT)
         self._from_var = tk.StringVar(
             value=(datetime.now() - timedelta(days=30)).strftime("%Y-%m-%d")
         )
-        tk.Entry(filt, textvariable=self._from_var, width=12, font=NORMAL_FONT).pack(
+        tk.Entry(date_box, textvariable=self._from_var, width=12, font=NORMAL_FONT).pack(
             side=tk.LEFT, padx=4
         )
 
-        create_label(filt, "To:").pack(side=tk.LEFT, padx=(10, 0))
+        create_label(date_box, "To:").pack(side=tk.LEFT, padx=(10, 0))
         self._to_var = tk.StringVar(value=datetime.now().strftime("%Y-%m-%d"))
-        tk.Entry(filt, textvariable=self._to_var, width=12, font=NORMAL_FONT).pack(
+        tk.Entry(date_box, textvariable=self._to_var, width=12, font=NORMAL_FONT).pack(
             side=tk.LEFT, padx=4
         )
 
-        create_button(filt, "🔍 Apply Filter", command=self._apply_filter).pack(
-            side=tk.LEFT, padx=4
-        )
-        create_success_button(filt, "📊 Export to Excel", command=self._export_excel).pack(
-            side=tk.LEFT, padx=4
-        )
-        create_button(filt, "📅 Save All Days to Excel", command=self._export_all_days_excel).pack(
-            side=tk.LEFT, padx=4
-        )
-        create_button(filt, "📥 Export CSV", command=self._export_csv).pack(
-            side=tk.LEFT, padx=4
-        )
-        create_secondary_button(filt, "👁️ View Selected Date Bills", command=self._view_selected_date_bills).pack(
-            side=tk.LEFT, padx=4
+        create_button(date_box, "🔍 Apply Filter", command=self._apply_filter).pack(
+            side=tk.LEFT, padx=(8, 4)
         )
 
         # View Mode Toggle (Normal Table vs Graphical Chart)
-        view_frame = tk.Frame(filt, bg=APP_BACKGROUND)
-        view_frame.pack(side=tk.RIGHT, padx=4)
+        view_frame = tk.Frame(row1, bg=APP_BACKGROUND)
+        view_frame.pack(side=tk.RIGHT)
 
         tk.Label(view_frame, text="View Mode:", font=("Segoe UI", 9, "bold"), bg=APP_BACKGROUND, fg=DARK_COLOR).pack(side=tk.LEFT, padx=(0, 6))
 
@@ -531,6 +526,23 @@ class ReportsFrame(tk.Frame):
             command=lambda: self._set_view_mode("graph")
         )
         self.btn_view_graph.pack(side=tk.LEFT, padx=2)
+
+        # Row 2: Export & Action Buttons Bar
+        row2 = tk.Frame(filt, bg=APP_BACKGROUND)
+        row2.pack(fill=tk.X)
+
+        create_success_button(row2, "📊 Export to Excel", command=self._export_excel).pack(
+            side=tk.LEFT, padx=(0, 4)
+        )
+        create_button(row2, "📅 Save All Days to Excel", command=self._export_all_days_excel).pack(
+            side=tk.LEFT, padx=4
+        )
+        create_button(row2, "📥 Export CSV", command=self._export_csv).pack(
+            side=tk.LEFT, padx=4
+        )
+        create_secondary_button(row2, "👁️ View Selected Date Bills", command=self._view_selected_date_bills).pack(
+            side=tk.LEFT, padx=4
+        )
 
         # Content Main Container (holds KPI cards + Table/Chart)
         self._content_container = tk.Frame(self, bg=APP_BACKGROUND)
@@ -822,6 +834,13 @@ class ReportsFrame(tk.Frame):
         tbl_frame.pack(fill=tk.BOTH, expand=True)
 
         tree = create_table(tbl_frame, cols, height=18)
+        for col_id, width, heading in cols:
+            if col_id in ("name", "customer", "desc", "total", "value"):
+                tree.column(col_id, stretch=True)
+            if col_id in ("amount", "total", "rev", "cogs", "exp", "profit", "price", "val"):
+                tree.column(col_id, anchor=tk.E)
+            elif col_id in ("date", "code", "bill_no"):
+                tree.column(col_id, anchor=tk.W)
         tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         vsb = ttk.Scrollbar(tbl_frame, orient=tk.VERTICAL, command=tree.yview)
         tree.configure(yscrollcommand=vsb.set)
